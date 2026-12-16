@@ -20,7 +20,7 @@ changes it.
 
 ## Unreleased
 
-- Less secret material read: `--scan-crypto-material` no longer hashes private-key files (`private_keys[].sha256` is now always `null`; `size_bytes` and `mtime` identify the file) and reads a `.key` file for its first 256 bytes only. `--scan-kerberos` parses keytabs with a seek over each key block, so keys are never read. New [files that may hold secrets](docs/cli-reference.md#files-that-may-hold-secrets) table says what every flag opens, including `--scan-tunnels` (#295).
+- Less secret material read: `--scan-crypto-material` no longer hashes private-key files (`private_keys[].sha256` is now always `null`; `size_bytes` and `mtime` identify the file) and streams a `.key` file line by line, dropping the lines of a private-key block unkept, undecoded and unhashed (a binary `.key` file: first 256 bytes only). `--scan-kerberos` parses keytabs with a seek over each key block, so keys are never read. New [files that may hold secrets](docs/cli-reference.md#files-that-may-hold-secrets) table says what every flag opens, including `--scan-tunnels` (#295).
 
 ## 2.4.0 - 2026-10-15: IPsec facts from the host, schema 1.8
 

@@ -592,9 +592,9 @@ def test_collect_report_runs_scan_only_when_asked(tmp_path, monkeypatch) -> None
     assert calls == [([str(tmp_path)], cd.CRYPTO_MATERIAL_MAX_FILES_DEFAULT)]
 
 
-def test_key_file_is_read_for_its_header_only(tmp_path, monkeypatch) -> None:
-    """A .key file is identified from its first bytes: no whole-file read,
-    no hash (#295)."""
+def test_key_file_is_streamed_not_read_whole(tmp_path, monkeypatch) -> None:
+    """A .key file is streamed line by line: no whole-file read, no hash
+    (#295)."""
     pem, marker = fake_key_pem("RSA")
     key = _write(tmp_path / "svc.key", pem)
     other_pem, _ = fake_key_pem("EC")
@@ -644,3 +644,43 @@ def test_unrecognised_key_file_is_not_read_whole(tmp_path, monkeypatch) -> None:
 def test_certificate_in_a_key_named_file_is_still_found(tmp_path) -> None:
     _write(tmp_path / "chain.key", to_pem(build_cert(subject="odd.example")), 0o644)
     assert _scan(tmp_path)["summary"]["certificates"] == 1
+
+
+def test_key_then_certificate_in_a_key_file(tmp_path) -> None:
+    """Key first, certificate after it: both found, and paired (#295)."""
+    pem, marker = fake_key_pem()
+    cert = to_pem(build_cert(subject="pair.example"))
+    _write(tmp_path / "both.key", pem + cert)
+    r = _scan(tmp_path)
+    assert r["summary"]["certificates"] == 1
+    (k,) = r["private_keys"]
+    assert k["public_half"]["source"] == "certificate in the same file"
+    assert marker not in json.dumps(r).encode()
+
+
+def test_certificate_after_a_long_text_preamble(tmp_path) -> None:
+    cert = to_pem(build_cert(subject="pre.example"))
+    _write(tmp_path / "pre.key", "# note\n" * 100 + cert)
+    assert _scan(tmp_path)["summary"]["certificates"] == 1
+
+
+def test_key_after_a_long_bag_attributes_preamble(tmp_path) -> None:
+    pem, _ = fake_key_pem("RSA")
+    bag = "Bag Attributes\n" + "    friendlyName: x\n" * 40
+    _write(tmp_path / "bag.key", bag + pem)
+    (k,) = _scan(tmp_path)["private_keys"]
+    assert k["key_type"] == "RSA" and k["sha256"] is None
+
+
+def test_key_block_lines_are_not_kept_or_hashed(tmp_path, monkeypatch) -> None:
+    import hashlib as _hashlib
+
+    pem, _ = fake_key_pem()
+    _write(tmp_path / "k.key", pem)
+
+    def no_hash(*a, **k):  # noqa: ANN002, ANN003
+        raise AssertionError("key bytes must not be hashed")
+
+    monkeypatch.setattr(_hashlib, "sha256", no_hash)
+    monkeypatch.setattr(pr.detect.certs_discovery.hashlib, "sha256", no_hash)
+    assert len(_scan(tmp_path)["private_keys"]) == 1

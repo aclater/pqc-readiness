@@ -41,7 +41,7 @@ def _entry(
     if version == 2:
         rec += struct.pack(order + "I", 1)  # KRB5_NT_PRINCIPAL
     rec += struct.pack(order + "IB", 1_700_000_000, kvno)
-    key = RANDOM_KEY[: 16 if enctype in (17, 19, 25) else 32]
+    key = RANDOM_KEY[: 16 if enctype in (17, 19, 23, 25) else 32]
     rec += struct.pack(order + "hH", enctype, len(key)) + key
     if kvno32:
         rec += struct.pack(order + "I", kvno32)
@@ -422,3 +422,18 @@ def test_keytab_parser_never_reads_key_bytes() -> None:
     for lo, hi in spy.ranges:
         for k_lo, k_hi in key_spans:
             assert hi <= k_lo or lo >= k_hi, (lo, hi, k_lo, k_hi)
+
+
+def test_false_key_length_cannot_expose_key_bytes() -> None:
+    """An entry whose length field lies must be refused, not parsed with
+    key bytes standing in for the next field (#295)."""
+    good = _entry("host/a@EX.COM", 3, 18)
+    # The key length sits 4 + 4 bytes before the key; make it claim 28 of 32.
+    i = good.index(RANDOM_KEY[:32])
+    forged = good[: i - 2] + struct.pack(">H", 28) + good[i:]
+    data = _keytab([forged])
+    spy = _SpyFile(data)
+    with pytest.raises(kb.KeytabError, match="does not match its enctype"):
+        kb.parse_keytab_stream(spy, len(data))
+    start = data.index(RANDOM_KEY[:32])
+    assert all(hi <= start or lo >= start + 32 for lo, hi in spy.ranges)

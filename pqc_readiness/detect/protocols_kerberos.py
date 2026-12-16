@@ -418,6 +418,13 @@ class KeytabError(ValueError):
     """Malformed keytab."""
 
 
+# Key length in bytes of each enctype with a fixed one.  A record that says
+# otherwise is inconsistent: it is refused before anything after the key is
+# read, so a false length can't make key bytes pass for another field.
+_KEY_LENGTHS = {1: 8, 2: 8, 3: 8, 16: 24, 17: 16, 18: 32, 19: 16, 20: 32, 23: 16}
+_KEY_LENGTHS.update({25: 16, 26: 32})
+
+
 def parse_keytab(data: bytes) -> dict[str, Any]:
     """Principals, kvnos and enctypes of a FILE keytab held in memory (see
     ``parse_keytab_stream``)."""
@@ -487,9 +494,11 @@ def parse_keytab_stream(f: BinaryIO, size: int) -> dict[str, Any]:
         (enctype, keylen) = num("hH", end)
         if pos + keylen > end:
             raise KeytabError("key runs past its record")
+        if _KEY_LENGTHS.get(enctype, keylen) != keylen:
+            raise KeytabError("key length does not match its enctype")
         seek(pos + keylen)  # key contents: skipped, never read
         kvno = kvno8
-        if end - pos >= 4:
+        if end - pos == 4:  # anything else is not a trailing kvno
             (kvno32,) = num("I", end)
             if kvno32:
                 kvno = kvno32
