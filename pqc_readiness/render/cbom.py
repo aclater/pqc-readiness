@@ -217,7 +217,13 @@ def _canonical_tpm_assets(r: _report.Report) -> list[CryptoAsset]:
             properties=(
                 (
                     "tpm:pqc_advertised",
-                    "true" if tpm.get("pqc_advertised") else "false",
+                    (
+                        "unknown"
+                        if tpm.get("pqc_advertised") is None
+                        else "true"
+                        if tpm.get("pqc_advertised")
+                        else "false"
+                    ),
                 ),
                 ("tpm:note", str(tpm.get("note", ""))),
             ),

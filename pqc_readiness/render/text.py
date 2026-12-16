@@ -127,7 +127,8 @@ def _render_text_accelerators(r: _report.Report) -> list[str]:
             "           Verify firmware version against vendor's PQC release notes."
         )
     if r.tpm_pqc.get("present"):
-        marker = "yes" if r.tpm_pqc.get("pqc_advertised") else "no"
+        advertised = r.tpm_pqc.get("pqc_advertised")
+        marker = "unknown" if advertised is None else "yes" if advertised else "no"
         L.append(
             f"     TPM PQC algorithms advertised: {marker}  ({r.tpm_pqc.get('note', '')})"
         )

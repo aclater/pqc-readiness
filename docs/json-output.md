@@ -221,7 +221,7 @@ Each list item describes one detected device or HSM client configuration:
 | --- | --- | --- |
 | `present` | bool | `/dev/tpmrm0` or `/dev/tpm0` exists (always true once `tpm2_getcap` ran). |
 | `tools` | bool | `tpm2_getcap` (tpm2-tools) is installed. |
-| `pqc_advertised` | bool | Present only when `tpm2_getcap algorithms` succeeded: whether it lists any ML-KEM / ML-DSA / Kyber / Dilithium / SPHINCS algorithm. |
+| `pqc_advertised` | bool \| null | Whether `tpm2_getcap algorithms` lists any ML-KEM / ML-DSA / Kyber / Dilithium / SPHINCS algorithm. `null` (unknown) when the query was not made or failed, typically `Permission denied` on `/dev/tpmrm0` for a non-root scan; the text report then says `unknown` and the CBOM property `tpm:pqc_advertised` is `unknown` (#287). Older reports omit the key in those cases. |
 | `note` | string | Context (tools missing, query failed, or that TPM 2.0 does not yet mandate PQC). |
 | `raw` | string | Present only when `tpm2_getcap` failed: first 200 characters of its output. |
 
