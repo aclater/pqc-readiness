@@ -75,11 +75,6 @@ together; re-scan before mixing them.
 - SSH: `sshd.pqc_required` (PQC offered and no classical key exchange method left; text line, `pqc_readiness_ssh_pqc_required` gauge) and SSH signature types: `ssh_pqc.key_types` / `sig_types` with `key_groups` / `sig_groups` and `openssh_supports_pqc_signatures` from `ssh -Q key` / `sig`, plus `sshd.pqc_host_key_algorithm_offered` and `pqc_pubkey_algorithm_accepted` (#296, #297).
 - Recommendations: `nist-civilian` and `commercial` TLS roles now recommend the hybrid group (`X25519MLKEM768`) that mainstream clients offer, with an interoperability caveat for the key exchange and for PQC certificates on every `tls-server` / `tls-client` recommendation; `cnsa-2.0` stays pure (#291).
 
-### Fixes
-
-- Keytabs written by Heimdal, which add a flags word after the 32-bit
-  kvno, parse (#295).
-
 ### Testing
 
 Booted-VM matrix: two runs over the same 17 distributions (al2023, alma9,
