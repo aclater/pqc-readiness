@@ -45,6 +45,7 @@ running as another user can read it.
 | `pqc_readiness_openssl_pqc_native` | — | 1 when OpenSSL exposes NIST PQC algorithms natively (3.5+). | OpenSSL found |
 | `pqc_readiness_key_exchange_groups` | `protocol` = tls / ssh, `kind` = pure_pqc / hybrid / classical | Number of groups the host's library offers. | OpenSSL / ssh found |
 | `pqc_readiness_hybrid_kex_available` | `protocol` = tls / ssh | 1 when at least one hybrid PQC key exchange is offered. | OpenSSL / ssh found |
+| `pqc_readiness_ssh_pqc_required` | — | 1 when sshd accepts only hybrid or PQC key exchange methods; 0 when a classical method remains. | sshd's effective kex list known |
 | `pqc_readiness_nss_pqc_capable` | — | 1 when the installed NSS supports PQC (3.108+). | NSS found |
 | `pqc_readiness_fips_mode` | `layer` = kernel / openssl_provider | 1 when FIPS mode is active at that layer. | FIPS probe ran |
 | `pqc_readiness_fips_algorithm_fence_engaged` | — | 1 when FIPS mode actually limits OpenSSL to the FIPS provider's algorithms. See [findings/fips-algorithm-fence.md](findings/fips-algorithm-fence.md). | FIPS active in both layers |

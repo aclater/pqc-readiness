@@ -243,6 +243,9 @@ Each list item describes one detected device or HSM client configuration:
 | `pqc_kex` | list[string] | Back-compat flat list of PQC / hybrid methods (ML-KEM hybrids, `sntrup761`); prefer `kex_groups`. |
 | `kex_groups` | object | `pure_pqc` / `hybrid` / `classical` lists, mirroring `openssl.tls_groups`. |
 | `kex_references` | object | Present when `ssh -Q kex` ran. One entry per known PQC kex in `kex_groups.pure_pqc` / `hybrid`: `kem`, `classical`, `cnsa_2_0`, `reference` (`RFC 10042` or `RFC 9941`), `status`, `url`, and `alias_of` for the pre-RFC `sntrup761x25519-sha512@openssh.com` name. |
+| `key_types`, `sig_types` | list[string] | Present when the `ssh` CLI answered: `ssh -Q key` and `ssh -Q sig` (#297). Data-driven, not version-driven. |
+| `key_groups`, `sig_groups` | object | `pure_pqc` / `hybrid` / `classical` split of the two lists above. A name with an ML-DSA or SLH-DSA token and a classical component (`ssh-mldsa44-ed25519`) is hybrid. |
+| `openssh_supports_pqc_signatures` | bool | Present with the lists: the build lists a hybrid or pure PQC key or signature type. Other peers must run the same OpenSSH release to use it. |
 | `reason` | string | Present only when `available` is false. |
 
 ### `ipsec_pqc`
@@ -397,6 +400,10 @@ list exactly.
 | `first_kex` | string | The most-preferred offered method. |
 | `pqc_offered` | bool or null | Any PQC (hybrid or pure) method offered; null when unknown. |
 | `pqc_first` | bool or null | The most-preferred method is PQC; null when unknown. |
+| `pqc_required` | bool | Present with `kex_offered`: PQC is offered and no classical-only method remains in the effective list, so a client without PQC support is refused (#296). `false` for a stock server that lists a hybrid method first but keeps `curve25519-sha256`. |
+| `pubkey_accepted_algorithms` | list of strings | Effective `PubkeyAcceptedAlgorithms` when set explicitly (#297). |
+| `pqc_host_key_algorithm_offered` | bool or null | An ML-DSA / SLH-DSA type is in `host_key_algorithms`; null when that list is not set explicitly (#297). |
+| `pqc_pubkey_algorithm_accepted` | bool or null | Same for `pubkey_accepted_algorithms` (#297). |
 | `host_key_algorithms` | list of strings | Effective `HostKeyAlgorithms` when set explicitly. |
 | `host_keys` | list | One entry per `HostKey` (OpenSSH's default three when none is configured). Read from `<path>.pub`; the private key file is never opened. |
 | `host_keys_pqc` | bool | Any host key is post-quantum. |
