@@ -196,7 +196,7 @@ change.
 | --- | --- | --- | --- | --- | --- |
 | `tpm_pqc.present` | bool | TPM device file present | — | no equivalent | Host probe. |
 | `tpm_pqc.tools` | bool | `tpm2-tools` available | — | no equivalent | Host probe. |
-| `tpm_pqc.pqc_advertised` | bool (optional) | TPM advertises PQC algorithms | — | no equivalent | Host probe. |
+| `tpm_pqc.pqc_advertised` | bool \| null (null: not queried or the query failed) | TPM advertises PQC algorithms | — | no equivalent | Host probe. |
 | `tpm_pqc.note` | str | Status / error explanation | — | no equivalent | Editorial. |
 | `tpm_pqc.raw` | str | Raw `tpm2_getcap` output | — | no equivalent | Diagnostic. |
 
