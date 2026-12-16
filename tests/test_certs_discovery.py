@@ -590,3 +590,36 @@ def test_collect_report_runs_scan_only_when_asked(tmp_path, monkeypatch) -> None
     )
     assert out.crypto_material == {"available": True}
     assert calls == [([str(tmp_path)], cd.CRYPTO_MATERIAL_MAX_FILES_DEFAULT)]
+
+
+def test_key_file_is_read_for_its_header_only(tmp_path, monkeypatch) -> None:
+    """A .key file is identified from its first bytes: no whole-file read,
+    no hash (#295)."""
+    pem, marker = fake_key_pem("RSA")
+    key = _write(tmp_path / "svc.key", pem)
+    other_pem, _ = fake_key_pem("EC")
+    _write(tmp_path / "bundle.pem", other_pem)  # may hold certs: read whole
+
+    real = Path.read_bytes
+
+    def no_whole_read(self):  # noqa: ANN001
+        if self.name == "svc.key":
+            raise AssertionError("a .key file must not be read whole")
+        return real(self)
+
+    monkeypatch.setattr(Path, "read_bytes", no_whole_read)
+    keys = {Path(k["path"]).name: k for k in _scan(tmp_path)["private_keys"]}
+    k = keys["svc.key"]
+    assert k["key_type"] == "RSA" and k["encrypted"] is False
+    assert k["sha256"] is None and keys["bundle.pem"]["sha256"] is None
+    assert k["size_bytes"] == key.stat().st_size
+    assert k["mtime"].endswith("Z")
+    assert marker not in json.dumps(k).encode()
+
+
+def test_encrypted_legacy_header_is_seen_in_the_header_bytes(tmp_path) -> None:
+    body = "-----BEGIN RSA " + _PRIV + "-----\nProc-Type: 4,ENCRYPTED\n"
+    body += "DEK-Info: AES-128-CBC," + "0" * 32 + "\n\n" + "QUJD" * 200 + "\n"
+    _write(tmp_path / "old.key", body + "-----END RSA " + _PRIV + "-----\n")
+    (k,) = _scan(tmp_path)["private_keys"]
+    assert k["key_type"] == "RSA" and k["encrypted"] is True

@@ -20,6 +20,8 @@ changes it.
 
 ## Unreleased
 
+- Less secret material read: `--scan-crypto-material` no longer hashes private-key files (`private_keys[].sha256` is now always `null`; `size_bytes` and `mtime` identify the file) and reads a `.key` file for its first 256 bytes only. `--scan-kerberos` parses keytabs with a seek over each key block, so keys are never read. New [files that may hold secrets](docs/cli-reference.md#files-that-may-hold-secrets) table says what every flag opens, including `--scan-tunnels` (#295).
+
 ## 2.4.0 - 2026-10-15: IPsec facts from the host, schema 1.8
 
 Version **2.4.0**. `ipsec_pqc` gained nested fields, so the schema goes to
