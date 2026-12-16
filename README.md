@@ -59,15 +59,18 @@ ships a hybrid ML-DSA-87+Ed448 key.
 
 ## Latest release
 
-**v2.4.0** (2026-10-15, JSON schema 1.8):
+**v2.5.0** (2026-12-16, JSON schema 1.9):
 
-- **IPsec facts from the host**: container (`--host-mount`) and offline
-  (`--root`) scans read the host's strongSwan or Libreswan package and
-  binaries, so nodes running IPsec are no longer reported as having none,
-  and ML-KEM capability follows the host's version, plugins and OpenSSL;
-- **trust-store certificates counted once each** in container scans.
+- **less secret material read**: private-key files are no longer hashed
+  (`private_keys[].sha256` is now always `null`) and keytab keys are never
+  read; a table lists which flag opens which secret-bearing file;
+- **weak evidence is marked**: unreadable `sshd_config`, unused IPsec and
+  UDP listeners no longer read as deployed or capable-but-not-configured;
+- **SSH**: `pqc_required` (only hybrid methods accepted) and PQC signature
+  types; TPM "unknown" instead of "no"; hybrid TLS advice with
+  interoperability caveats.
 
-**Upgrading:** schema 1.8 reports don't merge with 1.7 ones, so re-scan.
+**Upgrading:** schema 1.9 reports don't merge with 1.8 ones, so re-scan.
 Full release notes: [CHANGELOG.md](CHANGELOG.md).
 
 ## Quick start

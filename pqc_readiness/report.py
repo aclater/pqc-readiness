@@ -8,10 +8,10 @@ from typing import Any
 from . import algorithms as _algorithms
 
 
-SCRIPT_VERSION = "2.4.0"
+SCRIPT_VERSION = "2.5.0"
 
 
-SCHEMA_VERSION = "1.8"
+SCHEMA_VERSION = "1.9"
 
 
 # ---------------------------------------------------------------------------
