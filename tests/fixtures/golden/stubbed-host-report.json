@@ -417,6 +417,7 @@
           "state": "not_present"
         },
         "ssh": {
+          "basis": "sshd",
           "capable": null,
           "configured": false,
           "evidence": {
@@ -425,7 +426,8 @@
               "sshd.pqc_offered"
             ]
           },
-          "state": "unknown"
+          "state": "unknown",
+          "verified": true
         },
         "tls": {
           "capable": null,

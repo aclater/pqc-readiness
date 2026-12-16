@@ -261,6 +261,7 @@ Each list item describes one detected device or HSM client configuration:
 | `cli_probe` | object | Under `--host-mount` and `--root`: `{available: false, reason}`, why the tools on PATH were not used. |
 | `note` | string | Libreswan via the CLI: the version basis of `pqc`. |
 | `reason` | string | Why `swanctl --list-algs` failed (kept even if Libreswan then answered), that neither tool is on PATH, or that no package or binary was found on the host. |
+| `service_enabled` | bool | Present when `available`: an IPsec daemon unit (`ipsec`, `strongswan`, `strongswan-starter`, `strongswan-swanctl`) is enabled to start at boot, read from the `/etc/systemd/system/*.target.wants/` symlinks so it also holds under `--host-mount` and `--root` (#289). The deployment gap calls an installed stack unused (`not_present`) only when `configured.summary.connections_defined` is 0 and this is `false`; if either is missing the old result stands. A daemon started by hand with no configured connection is not seen. |
 | `configured` | object | What the IPsec configuration asks IKEv2 to negotiate (#154), read whether or not a daemon is installed. See below. |
 
 `configured` classifies every IKE and child-SA proposal in strongSwan `swanctl.conf` (`/etc/swanctl/` or `/etc/strongswan/swanctl/`, with `include`s) and `ipsec.conf` (`/etc/ipsec.conf`, `/etc/strongswan/ipsec.conf`, with Libreswan `include /etc/ipsec.d/*.conf`). Both dialects are understood: strongSwan `-` separated keywords with `keX_<method>` additional key exchanges (`keX_none` = optional), and Libreswan `;` separated `ke=` / `addkeN=` with `+` alternatives.
@@ -269,7 +270,7 @@ Each list item describes one detected device or HSM client configuration:
 | --- | --- | --- |
 | `files` | list[string] | Top-level config files found (host paths). |
 | `proposals` | list[object] | One entry per configured proposal (fields below). |
-| `summary` | object | `{ike_proposals, classical, hybrid, pure_pqc, unclassified, connections, connections_offering_pqc, connections_requiring_pqc}` over IKE (not child) proposals. A connection *offers* PQC when any of its IKE proposals can negotiate ML-KEM, and *requires* it when one has `pqc_mandatory`. |
+| `summary` | object | `{ike_proposals, default_proposals, connections_defined, classical, hybrid, pure_pqc, unclassified, connections, connections_offering_pqc, connections_requiring_pqc}` over IKE (not child) proposals; `default_proposals` is how many of those belong to a `%default`-style template (the crypto policy's defaults) and not to a connection (#289). `connections_defined` counts every named connection, including those with no `ike=` line (default proposals), which `connections` leaves out. A connection *offers* PQC when any of its IKE proposals can negotiate ML-KEM, and *requires* it when one has `pqc_mandatory`. |
 | `capability_mismatch` | object | Present when an installed stack answered with no ML-KEM support (`pqc` false) but connections configure ML-KEM: `{connections, reason}`. Such connections fail to load rather than falling back (Libreswan 5.3.2 rejects `ke=ml_kem_768` and `addke1=`). `%default` templates are not counted as connections. |
 | `standards` | list[object] | `{mechanism, reference, status, note?}`: RFC 9370 (`final`) and ML-KEM in IKEv2, `draft-ietf-ipsecme-ikev2-mlkem-09` (`draft`: IESG-approved, in the RFC Editor queue; IANA Transform Type 4 IDs 35/36/37). |
 
@@ -741,7 +742,9 @@ A verdict (each `protocols.*` entry, and each service item):
 | `capable` | bool \| null | TLS: the system OpenSSL offers a hybrid or pure ML-KEM TLS group (`openssl.tls_groups`), else `openssl.pqc_native`, else, offline, `openssl.pqc_native_expected`. SSH: `sshd.openssh_supports_pqc_kex`, else `ssh_pqc.kex_groups`. IPsec: `ipsec_pqc.pqc`. Services: the library the process maps (`library_pqc_capable`) or its Go default. |
 | `configured` | bool \| null | TLS: `crypto_policy.pqc_enabled.tls_key_exchange`, else `openssl.config.pqc_key_exchange_by_default`. SSH: `sshd.pqc_offered` (sshd's effective `KexAlgorithms`), else the policy's server setting. IPsec: a configured connection offers ML-KEM, else the policy's IKE setting. Go services: their own crypto/tls default, which ignores the system policy. |
 | `evidence` | object | `{capable, configured}`: lists of JSON paths into this report for the fields that decided each value. Empty for `not_present`. |
-| `note` | string | Optional. SSH: PQC is offered but a classical method is preferred first. IPsec: connections the installed stack can't load (`ipsec_pqc.configured.capability_mismatch`). |
+| `basis` | string | Optional, SSH only, present when `configured` is known (#288): `sshd` when sshd's own effective configuration decided it, `crypto_policy` when the policy's server default did. A policy default can't see a local `KexAlgorithms` line, drop-in or `Match` override, which is where capability and deployment diverge. |
+| `verified` | bool | Optional, with `basis`: `false` for `crypto_policy` (an assumption, even when `state` is `deployed`), `true` for `sshd`. |
+| `note` | string | Optional. SSH: PQC is offered but a classical method is preferred first, that sshd's configuration was not readable, or that the state is assumed from the crypto policy. IPsec: connections the installed stack can't load (`ipsec_pqc.configured.capability_mismatch`), or that the software is installed but no connection is configured and its service is not enabled (the state is then `not_present`: an unused stack is not a migration gap, #289). |
 
 `services`:
 
@@ -753,6 +756,8 @@ A verdict (each `protocols.*` entry, and each service item):
 | `differing_from_host` | int | Items with `follows_host_default: false`. |
 | `listeners_without_crypto_library` | int | Attributed listeners whose process maps no crypto library and isn't a Go binary (no verdict). |
 | `listeners_unattributed` | int | Listeners whose owning process couldn't be read (no verdict). |
+| `linkage_only` | int | Items whose `tls_evidence` is `library_linkage`: the only sign of TLS is a mapped library (#290). |
+| `udp_listeners_skipped` | int | UDP listeners that map a crypto library, other than UDP/443. Plain UDP can't carry TLS, so they get no verdict (#290). UDP/443 (QUIC) is listed as a `kind: quic` item with state `unknown`. |
 
 Each `services.items[]` entry adds to the verdict keys:
 
@@ -762,7 +767,8 @@ Each `services.items[]` entry adds to the verdict keys:
 | `systemd_units` | list[string] | Units of the collapsed instances. |
 | `protocol` | string | Transport: `tcp` or `udp`. |
 | `port` | int | Listening port. |
-| `kind` | string | `ssh` for sshd, which takes the host's SSH verdict; otherwise `tls`, meaning the process maps a TLS library (or is a Go binary). The port itself may not speak TLS (for example mDNS on `udp/5353` in a process that links a TLS library). |
+| `kind` | string | `ssh` for sshd, which takes the host's SSH verdict; otherwise `tls`, meaning a TCP listener whose process maps a TLS library (or is a Go binary). The port itself may still not speak TLS: see `tls_evidence`. Other UDP listeners are not listed (`udp_listeners_skipped`); UDP/443 is `quic`. |
+| `tls_evidence` | string | On `tls` and `quic` items (#290): `service_config` (the service's own TLS configuration has this port), `well_known_port` (an IANA TLS port such as 443) or `udp_port_only` (`kind: quic`, UDP/443: only the port suggests QUIC, no verdict) or `library_linkage` (the process only maps a TLS library, so `state` says what the host default would give if the port speaks TLS). |
 | `crypto_families` | list[string] | Library families the process maps, plus `go`. |
 | `follows_host_default` | bool | The item reached the same state as the host's protocol verdict through the host default, so it adds nothing to it. Measured on Rocky Linux 9.8 and Fedora 44: `httpd` on port 80, `rpcbind` and `systemd-resolved` map a TLS library without speaking TLS on those ports. False for a service whose library differs from the system one, a Go binary using its own default, or a service whose own TLS configuration decides (`service_config`); only those count in `gaps` and `pqc-020`. |
 | `listeners` | list[string] | JSON paths of the `service_crypto_linkage.listeners[]` entries behind this item. |
@@ -1207,7 +1213,7 @@ from the scanner's are not merged.
 | `host_fs_detections_unavailable_host_count` | object | Hosts on which each detection was flagged `unavailable_in_container`. |
 | `unique_cpu_models` | list[string] | Sorted distinct `cpu_model` values. |
 | `replace_required_count` | int | Hosts with `replace_required: true`. |
-| `pqc_deployment_gap` | object | Capability vs configuration across the fleet (#107): `hosts_by_protocol_state` (for `tls`, `ssh`, `ipsec`: host count per state), `services_by_state` (service count per state across all hosts), `client_groups_by_state` / `client_processes_by_state` (outbound-client process groups from `--scan-processes`, and their client process counts, per state; #202), and `hosts_with_gap` (hosts with at least one protocol, service or client group in `capable_not_configured` / `configured_not_capable`). Reports without their own `pqc_deployment_gap` are evaluated from their fields. CSV rows: `pqc_deployment_gap_<protocol>`, `pqc_deployment_gap_services`, `pqc_deployment_gap_client_groups`, `pqc_deployment_gap_client_processes`, `pqc_deployment_gap_hosts_with`. |
+| `pqc_deployment_gap` | object | Capability vs configuration across the fleet (#107): `hosts_by_protocol_state` (for `tls`, `ssh`, `ipsec`: host count per state), `services_by_state` (service count per state across all hosts), `hosts_by_protocol_basis` (per protocol, host count per verdict `basis`: `sshd` vs `crypto_policy`, so assumed verdicts are told from verified ones; #288), `services_by_tls_evidence` (service count per `tls_evidence`; #290), `client_groups_by_state` / `client_processes_by_state` (outbound-client process groups from `--scan-processes`, and their client process counts, per state; #202), and `hosts_with_gap` (hosts with at least one protocol, service or client group in `capable_not_configured` / `configured_not_capable`). Reports without their own `pqc_deployment_gap` are evaluated from their fields. CSV rows: `pqc_deployment_gap_<protocol>`, `pqc_deployment_gap_services`, `pqc_deployment_gap_<protocol>_basis`, `pqc_deployment_gap_services_tls_evidence`, `pqc_deployment_gap_client_groups`, `pqc_deployment_gap_client_processes`, `pqc_deployment_gap_hosts_with`. |
 | `skipped` | list[object] | Files not merged, each `{file, reason}` (unreadable, not a JSON object, or schema mismatch). |
 | `observations` | object | Present only with `--observations FILE`: endpoint observations joined to the hosts and listening services in the reports (#149). See [`--aggregate` observations join](#--aggregate-observations-join). |
 
