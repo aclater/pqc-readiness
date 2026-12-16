@@ -20,6 +20,8 @@ changes it.
 
 ## Unreleased
 
+- TPM: a failed or skipped `tpm2_getcap` (typically `Permission denied` on `/dev/tpmrm0` for a non-root scan) is now `tpm_pqc.pqc_advertised: null`, shown as `unknown` in the text report and the CBOM property `tpm:pqc_advertised`, instead of `no`. The note names the permission cause (#287).
+
 ## 2.4.0 - 2026-10-15: IPsec facts from the host, schema 1.8
 
 Version **2.4.0**. `ipsec_pqc` gained nested fields, so the schema goes to
