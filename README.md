@@ -31,7 +31,9 @@ What makes it easy to deploy and trust:
 - **One file, no dependencies:** a single Python zipapp that runs on Python
   3.9 or newer.
 - **Read only:** it never changes the host; the only file it writes is a
-  report, when you ask it to.
+  report, when you ask it to. Which flags open secret-bearing files, and
+  how little of them, is in
+  [files that may hold secrets](docs/cli-reference.md#files-that-may-hold-secrets).
 - **Runs where your hosts are:** on a live host, in a container against the
   host's filesystem, as a DaemonSet on OpenShift, Kubernetes, RKE2 or K3s,
   or against an offline image, including OpenWrt and Yocto.

@@ -204,7 +204,7 @@ Two fields of the default probe change when you escalate:
 
 | Field | Without become | With become |
 | --- | --- | --- |
-| `tpm_pqc.pqc_advertised` | absent — `tpm_pqc.note` is `"tpm2_getcap failed"` and `tpm_pqc.raw` shows `Failed to open ... /dev/tpmrm0: Permission denied` | populated boolean (almost always `false`; TPM 2.0 specs do not yet mandate PQC) |
+| `tpm_pqc.pqc_advertised` | `null` (unknown) — `tpm_pqc.note` starts with `"tpm2_getcap failed"` and `tpm_pqc.raw` shows `Failed to open ... /dev/tpmrm0: Permission denied` | populated boolean (almost always `false`; TPM 2.0 specs do not yet mandate PQC) |
 | `sshd.source` | `config files`: the scanner follows `sshd_config` and its `Include` chain. Where `sshd_config` is readable only by root, as on RHEL-family hosts, `sshd` reports what it could read | `sshd -T`, the server's exact effective configuration |
 
 The reason is concrete: `tpm2_getcap algorithms` opens
@@ -250,7 +250,8 @@ pqc_readiness:
   tpm_pqc:
     present: true
     tools: true
-    note: "tpm2_getcap failed"          # without become; pqc_advertised: false with become
+    pqc_advertised: null                 # without become (query failed); a boolean with become
+    note: "tpm2_getcap failed: permission denied; run as root or add the user to the tss group"
   cnsa_2_0:
     status: "partial"                    # or "compliant" / "non_compliant" / "unknown"
     kem_compliant: true

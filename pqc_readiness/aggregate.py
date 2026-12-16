@@ -63,6 +63,8 @@ def _aggregate_iter(reports: Iterable[dict[str, Any]]) -> dict[str, Any]:
     # protocol, services per state, and hosts carrying any gap; outbound
     # client process groups (#202) per state, and their process counts.
     gap_by_protocol: dict[str, Counter[str]] = {p: Counter() for p in _gap.PROTOCOLS}
+    gap_basis: dict[str, Counter[str]] = {p: Counter() for p in _gap.PROTOCOLS}
+    gap_service_evidence: Counter[str] = Counter()
     gap_services: Counter[str] = Counter()
     gap_clients: Counter[str] = Counter()
     gap_client_processes: Counter[str] = Counter()
@@ -100,9 +102,14 @@ def _aggregate_iter(reports: Iterable[dict[str, Any]]) -> dict[str, Any]:
         for proto in _gap.PROTOCOLS:
             st = ((g.get("protocols") or {}).get(proto) or {}).get("state", "unknown")
             gap_by_protocol[proto][st] += 1
+            basis = ((g.get("protocols") or {}).get(proto) or {}).get("basis")
+            if basis:
+                gap_basis[proto][str(basis)] += 1
             host_states.add(st)
         for svc in (g.get("services") or {}).get("items") or []:
             gap_services[svc.get("state", "unknown")] += 1
+            if svc.get("tls_evidence"):
+                gap_service_evidence[str(svc["tls_evidence"])] += 1
             host_states.add(svc.get("state", "unknown"))
         for cl in (g.get("clients") or {}).get("items") or []:
             st = cl.get("state", "unknown")
@@ -130,6 +137,10 @@ def _aggregate_iter(reports: Iterable[dict[str, Any]]) -> dict[str, Any]:
             p: dict(sorted(c.items())) for p, c in gap_by_protocol.items()
         },
         "services_by_state": dict(sorted(gap_services.items())),
+        "hosts_by_protocol_basis": {
+            p: dict(sorted(c.items())) for p, c in sorted(gap_basis.items())
+        },
+        "services_by_tls_evidence": dict(sorted(gap_service_evidence.items())),
         "client_groups_by_state": dict(sorted(gap_clients.items())),
         "client_processes_by_state": dict(sorted(gap_client_processes.items())),
         "hosts_with_gap": {
@@ -171,6 +182,11 @@ def aggregate_to_csv(rollup: dict[str, Any]) -> str:
             w.writerow([f"pqc_deployment_gap_{proto}", st, n])
     for st, n in (gap.get("services_by_state") or {}).items():
         w.writerow(["pqc_deployment_gap_services", st, n])
+    for proto, bases in (gap.get("hosts_by_protocol_basis") or {}).items():
+        for basis, n in bases.items():
+            w.writerow([f"pqc_deployment_gap_{proto}_basis", basis, n])
+    for ev, n in (gap.get("services_by_tls_evidence") or {}).items():
+        w.writerow(["pqc_deployment_gap_services_tls_evidence", ev, n])
     for st, n in (gap.get("client_groups_by_state") or {}).items():
         w.writerow(["pqc_deployment_gap_client_groups", st, n])
     for st, n in (gap.get("client_processes_by_state") or {}).items():
