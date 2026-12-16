@@ -9,6 +9,7 @@ key material is committed; the parser is also checked against
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import struct
@@ -40,7 +41,7 @@ def _entry(
     if version == 2:
         rec += struct.pack(order + "I", 1)  # KRB5_NT_PRINCIPAL
     rec += struct.pack(order + "IB", 1_700_000_000, kvno)
-    key = RANDOM_KEY[: 16 if enctype in (17, 19, 25) else 32]
+    key = RANDOM_KEY[: 16 if enctype in (17, 19, 23, 25) else 32]
     rec += struct.pack(order + "hH", enctype, len(key)) + key
     if kvno32:
         rec += struct.pack(order + "I", kvno32)
@@ -268,18 +269,13 @@ def test_keytab_key_bytes_never_reach_any_output(host: Path) -> None:
     }
 
 
-def test_unreadable_keytab_is_reported(host: Path, monkeypatch) -> None:
+def test_unreadable_keytab_is_reported(host: Path) -> None:
     (host / "etc/krb5.conf").write_text("[libdefaults]\n")
-    (host / "etc/krb5.keytab").write_bytes(b"\x05\x02")
-
-    real = Path.read_bytes
-
-    def denied(self):  # noqa: ANN001
-        if self.name == "krb5.keytab":
-            raise PermissionError(13, "Permission denied")
-        return real(self)
-
-    monkeypatch.setattr(Path, "read_bytes", denied)
+    kt_file = host / "etc/krb5.keytab"
+    kt_file.write_bytes(b"\x05\x02")
+    kt_file.chmod(0)
+    if os.access(kt_file, os.R_OK):
+        pytest.skip("running as root: chmod 0 does not deny the read")
     kt = kb.scan_kerberos()["keytabs"][0]
     assert kt == {
         "path": "/etc/krb5.keytab",
@@ -391,3 +387,60 @@ def test_cli_flag_and_default() -> None:
     args = pr.cli.build_parser().parse_args(["--scan-kerberos"])
     assert args.scan_kerberos is True
     assert pr.Report().kerberos == {}
+
+
+class _SpyFile(io.BytesIO):
+    """Records every byte range read, to prove the key blocks are skipped."""
+
+    def __init__(self, data: bytes) -> None:
+        super().__init__(data)
+        self.ranges: list[tuple[int, int]] = []
+
+    def read(self, n: int | None = -1) -> bytes:
+        start = self.tell()
+        out = super().read(n)
+        self.ranges.append((start, start + len(out)))
+        return out
+
+
+def test_keytab_parser_never_reads_key_bytes() -> None:
+    """The format is length-prefixed, so the parser seeks over each key
+    (#295): no read may touch a byte of key material."""
+    data = _keytab(
+        [
+            _entry("host/a.example.com@EXAMPLE.COM", 3, 18),
+            _entry("HTTP/a.example.com@EXAMPLE.COM", 1, 17, kvno32=300),
+        ]
+    )
+    spy = _SpyFile(data)
+    out = kb.parse_keytab_stream(spy, len(data))
+    assert [e["kvno"] for e in out["entries"]] == [3, 300]
+    first = data.find(RANDOM_KEY[:16])
+    second = data.find(RANDOM_KEY[:16], first + 1)
+    assert 0 < first < second
+    key_spans = [(first, first + 32), (second, second + 16)]  # enctypes 18, 17
+    for lo, hi in spy.ranges:
+        for k_lo, k_hi in key_spans:
+            assert hi <= k_lo or lo >= k_hi, (lo, hi, k_lo, k_hi)
+
+
+def test_false_key_length_cannot_expose_key_bytes() -> None:
+    """An entry whose length field lies must be refused, not parsed with
+    key bytes standing in for the next field (#295)."""
+    good = _entry("host/a@EX.COM", 3, 18)
+    # The key length sits 4 + 4 bytes before the key; make it claim 28 of 32.
+    i = good.index(RANDOM_KEY[:32])
+    forged = good[: i - 2] + struct.pack(">H", 28) + good[i:]
+    data = _keytab([forged])
+    spy = _SpyFile(data)
+    with pytest.raises(kb.KeytabError, match="does not match its enctype"):
+        kb.parse_keytab_stream(spy, len(data))
+    start = data.index(RANDOM_KEY[:32])
+    assert all(hi <= start or lo >= start + 32 for lo, hi in spy.ranges)
+
+
+def test_keytab_kvno32_followed_by_heimdal_flags() -> None:
+    """Heimdal writes a 32-bit flags word after the 32-bit kvno."""
+    rec = _entry("host/h.example.com@EXAMPLE.COM", 44, 17, kvno32=300)
+    data = _keytab([rec + struct.pack(">I", 0)])
+    assert [e["kvno"] for e in kb.parse_keytab(data)["entries"]] == [300]
