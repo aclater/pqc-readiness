@@ -62,41 +62,62 @@ def test_aggregate_counts_basis_separately() -> None:
 # -- #289: IPsec installed but unused --------------------------------------
 
 
-def _ipsec(connections: int, enabled: bool | None) -> dict[str, Any]:
+def _ipsec(
+    connections: int | None, enabled: bool | None, defined: int | None = None
+) -> dict[str, Any]:
     r = _fedora44()
+    summary: dict[str, Any] = {"connections": connections or 0}
+    if defined is not None:
+        summary["connections_defined"] = defined
     r["ipsec_pqc"] = {
         "available": True,
         "implementation": "libreswan",
         "pqc": True,
-        "configured": {"summary": {"connections": connections}},
+        "configured": {"summary": summary},
     }
     if enabled is not None:
         r["ipsec_pqc"]["service_enabled"] = enabled
+    r["crypto_policy"]["pqc_enabled"]["ike_key_exchange"] = False
     return r
 
 
 @pytest.mark.parametrize(
-    ("connections", "enabled", "state"),
+    ("connections", "enabled", "defined", "state"),
     [
-        (0, False, "not_present"),
-        (0, None, "not_present"),  # old report without the field
-        (0, True, "capable_not_configured"),
-        (2, False, "unknown"),  # connections exist: judged on them
+        (0, False, 0, "not_present"),  # known: nothing defined, unit not enabled
+        (0, True, 0, "capable_not_configured"),
+        (0, False, 1, "capable_not_configured"),  # a connection on defaults
+        (0, None, 0, "capable_not_configured"),  # old report: keep old result
+        (0, False, None, "capable_not_configured"),  # count missing: keep
+        (2, False, 2, "not_capable"),  # judged on its connections
     ],
 )
-def test_ipsec_needs_use_to_be_a_gap(
-    connections: int, enabled: bool | None, state: str
+def test_ipsec_unused_only_on_positive_knowledge(
+    connections: int, enabled: bool | None, defined: int | None, state: str
 ) -> None:
-    r = _ipsec(connections, enabled)
-    r["crypto_policy"]["pqc_enabled"]["ike_key_exchange"] = False
-    v = gap._ipsec(r)
-    if connections:
+    v = gap._ipsec(_ipsec(connections, enabled, defined))
+    if state == "not_capable":
         assert v["state"] != "not_present"
-    else:
-        assert v["state"] == state
+        return
+    assert v["state"] == state
     if state == "not_present":
         assert "no connection is configured" in v["note"]
-        assert "capable_not_configured" not in gap.compute_gap(r)["gaps"]
+
+
+def test_connections_without_ike_line_are_counted(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(pr._platform, "HOST_PREFIX", str(tmp_path))
+    (tmp_path / "etc/swanctl").mkdir(parents=True)
+    (tmp_path / "etc/ipsec.conf").write_text(
+        "conn %default\n    keyexchange=ikev2\n\nconn site\n    left=%defaultroute\n"
+    )
+    (tmp_path / "etc/swanctl/swanctl.conf").write_text(
+        "connections {\n  other {\n    version = 2\n  }\n}\n"
+    )
+    s = pr.detect.protocols_ike.scan_ike_proposals()["summary"]
+    assert s["connections"] == 0
+    assert s["connections_defined"] == 2
 
 
 def test_service_enabled_reads_the_unit_symlinks(
@@ -158,3 +179,16 @@ def test_tls_evidence_tells_linkage_from_known_ports() -> None:
         "library_linkage": 1,
         "well_known_port": 1,
     }
+
+
+def test_udp_443_stays_visible_without_a_verdict() -> None:
+    ln = {"process": "web", "protocol": "udp", "port": 443}
+    assert gap._service_kind(ln) == "quic"
+    r = _with_services(
+        _fedora44(), [_listener("web", 443, [_OPENSSL_35], protocol="udp")]
+    )
+    (item,) = gap.compute_gap(r)["services"]["items"]
+    assert item["state"] == "unknown"
+    assert item["tls_evidence"] == "udp_port_only"
+    assert item["follows_host_default"] is False
+    assert "QUIC" in item["note"]

@@ -261,7 +261,7 @@ Each list item describes one detected device or HSM client configuration:
 | `cli_probe` | object | Under `--host-mount` and `--root`: `{available: false, reason}`, why the tools on PATH were not used. |
 | `note` | string | Libreswan via the CLI: the version basis of `pqc`. |
 | `reason` | string | Why `swanctl --list-algs` failed (kept even if Libreswan then answered), that neither tool is on PATH, or that no package or binary was found on the host. |
-| `service_enabled` | bool | Present when `available`: an IPsec daemon unit (`ipsec`, `strongswan`, `strongswan-starter`, `strongswan-swanctl`) is enabled to start at boot, read from the `/etc/systemd/system/*.target.wants/` symlinks so it also holds under `--host-mount` and `--root` (#289). Together with `configured.summary.connections` it decides whether the deployment gap treats IPsec as in use. A daemon started by hand with no configured connection is not seen. |
+| `service_enabled` | bool | Present when `available`: an IPsec daemon unit (`ipsec`, `strongswan`, `strongswan-starter`, `strongswan-swanctl`) is enabled to start at boot, read from the `/etc/systemd/system/*.target.wants/` symlinks so it also holds under `--host-mount` and `--root` (#289). The deployment gap calls an installed stack unused (`not_present`) only when `configured.summary.connections_defined` is 0 and this is `false`; if either is missing the old result stands. A daemon started by hand with no configured connection is not seen. |
 | `configured` | object | What the IPsec configuration asks IKEv2 to negotiate (#154), read whether or not a daemon is installed. See below. |
 
 `configured` classifies every IKE and child-SA proposal in strongSwan `swanctl.conf` (`/etc/swanctl/` or `/etc/strongswan/swanctl/`, with `include`s) and `ipsec.conf` (`/etc/ipsec.conf`, `/etc/strongswan/ipsec.conf`, with Libreswan `include /etc/ipsec.d/*.conf`). Both dialects are understood: strongSwan `-` separated keywords with `keX_<method>` additional key exchanges (`keX_none` = optional), and Libreswan `;` separated `ke=` / `addkeN=` with `+` alternatives.
@@ -270,7 +270,7 @@ Each list item describes one detected device or HSM client configuration:
 | --- | --- | --- |
 | `files` | list[string] | Top-level config files found (host paths). |
 | `proposals` | list[object] | One entry per configured proposal (fields below). |
-| `summary` | object | `{ike_proposals, default_proposals, classical, hybrid, pure_pqc, unclassified, connections, connections_offering_pqc, connections_requiring_pqc}` over IKE (not child) proposals; `default_proposals` is how many of those belong to a `%default`-style template (the crypto policy's defaults) and not to a connection (#289). A connection *offers* PQC when any of its IKE proposals can negotiate ML-KEM, and *requires* it when one has `pqc_mandatory`. |
+| `summary` | object | `{ike_proposals, default_proposals, connections_defined, classical, hybrid, pure_pqc, unclassified, connections, connections_offering_pqc, connections_requiring_pqc}` over IKE (not child) proposals; `default_proposals` is how many of those belong to a `%default`-style template (the crypto policy's defaults) and not to a connection (#289). `connections_defined` counts every named connection, including those with no `ike=` line (default proposals), which `connections` leaves out. A connection *offers* PQC when any of its IKE proposals can negotiate ML-KEM, and *requires* it when one has `pqc_mandatory`. |
 | `capability_mismatch` | object | Present when an installed stack answered with no ML-KEM support (`pqc` false) but connections configure ML-KEM: `{connections, reason}`. Such connections fail to load rather than falling back (Libreswan 5.3.2 rejects `ke=ml_kem_768` and `addke1=`). `%default` templates are not counted as connections. |
 | `standards` | list[object] | `{mechanism, reference, status, note?}`: RFC 9370 (`final`) and ML-KEM in IKEv2, `draft-ietf-ipsecme-ikev2-mlkem-09` (`draft`: IESG-approved, in the RFC Editor queue; IANA Transform Type 4 IDs 35/36/37). |
 
@@ -756,7 +756,7 @@ A verdict (each `protocols.*` entry, and each service item):
 | `listeners_without_crypto_library` | int | Attributed listeners whose process maps no crypto library and isn't a Go binary (no verdict). |
 | `listeners_unattributed` | int | Listeners whose owning process couldn't be read (no verdict). |
 | `linkage_only` | int | Items whose `tls_evidence` is `library_linkage`: the only sign of TLS is a mapped library (#290). |
-| `udp_listeners_skipped` | int | UDP listeners that map a crypto library. Plain UDP can't carry TLS, so they get no verdict (#290). |
+| `udp_listeners_skipped` | int | UDP listeners that map a crypto library, other than UDP/443. Plain UDP can't carry TLS, so they get no verdict (#290). UDP/443 (QUIC) is listed as a `kind: quic` item with state `unknown`. |
 
 Each `services.items[]` entry adds to the verdict keys:
 
@@ -766,8 +766,8 @@ Each `services.items[]` entry adds to the verdict keys:
 | `systemd_units` | list[string] | Units of the collapsed instances. |
 | `protocol` | string | Transport: `tcp` or `udp`. |
 | `port` | int | Listening port. |
-| `kind` | string | `ssh` for sshd, which takes the host's SSH verdict; otherwise `tls`, meaning a TCP listener whose process maps a TLS library (or is a Go binary). The port itself may still not speak TLS: see `tls_evidence`. UDP listeners are not listed (`udp_listeners_skipped`). |
-| `tls_evidence` | string | Only on `tls` items (#290): `service_config` (the service's own TLS configuration has this port), `well_known_port` (an IANA TLS port such as 443) or `library_linkage` (the process only maps a TLS library, so `state` says what the host default would give if the port speaks TLS). |
+| `kind` | string | `ssh` for sshd, which takes the host's SSH verdict; otherwise `tls`, meaning a TCP listener whose process maps a TLS library (or is a Go binary). The port itself may still not speak TLS: see `tls_evidence`. Other UDP listeners are not listed (`udp_listeners_skipped`); UDP/443 is `quic`. |
+| `tls_evidence` | string | On `tls` and `quic` items (#290): `service_config` (the service's own TLS configuration has this port), `well_known_port` (an IANA TLS port such as 443) or `udp_port_only` (`kind: quic`, UDP/443: only the port suggests QUIC, no verdict) or `library_linkage` (the process only maps a TLS library, so `state` says what the host default would give if the port speaks TLS). |
 | `crypto_families` | list[string] | Library families the process maps, plus `go`. |
 | `follows_host_default` | bool | The item reached the same state as the host's protocol verdict through the host default, so it adds nothing to it. Measured on Rocky Linux 9.8 and Fedora 44: `httpd` on port 80, `rpcbind` and `systemd-resolved` map a TLS library without speaking TLS on those ports. False for a service whose library differs from the system one, a Go binary using its own default, or a service whose own TLS configuration decides (`service_config`); only those count in `gaps` and `pqc-020`. |
 | `listeners` | list[string] | JSON paths of the `service_crypto_linkage.listeners[]` entries behind this item. |

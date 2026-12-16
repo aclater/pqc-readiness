@@ -330,6 +330,55 @@ def parse_ipsec_conf(path: Path, _depth: int = 0) -> list[dict[str, Any]]:
     return out
 
 
+def conn_names_swanctl(path: Path, _depth: int = 0) -> set[str]:
+    """Names of every connection in a swanctl.conf (and includes), with or
+    without proposals."""
+    text = _read_text(path)
+    if text is None or _depth > 8:
+        return set()
+    out: set[str] = set()
+    stack: list[str] = []
+    for raw in text.splitlines():
+        line = raw.split("#", 1)[0].strip()
+        if not line:
+            continue
+        if line.startswith("include "):
+            for inc in _expand_include(line[len("include ") :], path):
+                out |= conn_names_swanctl(inc, _depth + 1)
+            continue
+        while line.startswith("}"):
+            if stack:
+                stack.pop()
+            line = line[1:].strip()
+        if line.endswith("{"):
+            stack.append(line[:-1].strip())
+            if len(stack) == 2 and stack[0] == "connections":
+                out.add(stack[1])
+    return out
+
+
+def conn_names_ipsec_conf(path: Path, _depth: int = 0) -> set[str]:
+    """Names of every ``conn`` section of an ipsec.conf (and includes),
+    with or without an ``ike=`` line."""
+    text = _read_text(path)
+    if text is None or _depth > 8:
+        return set()
+    out: set[str] = set()
+    for raw in text.splitlines():
+        line = raw.split("#", 1)[0].rstrip()
+        if not line.strip() or raw[:1].isspace():
+            continue
+        stripped = line.strip()
+        if stripped.startswith("include "):
+            for inc in _expand_include(stripped[len("include ") :], path):
+                out |= conn_names_ipsec_conf(inc, _depth + 1)
+            continue
+        m = re.match(r"conn\s+(\S+)", stripped)
+        if m:
+            out.add(m.group(1))
+    return out
+
+
 # Config entry points, by dialect.  Fedora / RHEL package strongSwan's
 # swanctl directory under /etc/strongswan.
 _SWANCTL_FILES = ("/etc/swanctl/swanctl.conf", "/etc/strongswan/swanctl/swanctl.conf")
@@ -344,16 +393,19 @@ def scan_ike_proposals() -> dict[str, Any]:
     with ``category: null``."""
     files: list[str] = []
     proposals: list[dict[str, Any]] = []
+    defined: set[str] = set()
     for f in _SWANCTL_FILES:
         p = _platform.host_path(f)
         if _platform.safe_is_file(p):
             files.append(f)
             proposals.extend(parse_swanctl_conf(p))
+            defined |= conn_names_swanctl(p)
     for f in _IPSEC_CONF_FILES:
         p = _platform.host_path(f)
         if _platform.safe_is_file(p):
             files.append(f)
             proposals.extend(parse_ipsec_conf(p))
+            defined |= conn_names_ipsec_conf(p)
     ike = [p for p in proposals if p["kind"] == "ike"]
     counts = {"classical": 0, "hybrid": 0, "pure_pqc": 0, "unclassified": 0}
     for prop in ike:
@@ -391,6 +443,9 @@ def scan_ike_proposals() -> dict[str, Any]:
             ),
             **counts,
             "connections": len(conns),
+            # Every named connection, including those with no `ike=` line
+            # (default proposals); `connections` counts only the others (#289).
+            "connections_defined": len({c for c in defined if not c.startswith("%")}),
             "connections_offering_pqc": len(pqc_conns),
             "connections_requiring_pqc": len(
                 {

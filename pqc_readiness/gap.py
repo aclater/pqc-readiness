@@ -323,10 +323,18 @@ def _ssh(report: Mapping[str, Any]) -> dict[str, Any]:
 def _ipsec(report: Mapping[str, Any]) -> dict[str, Any]:
     ipsec = report.get("ipsec_pqc") or {}
     summary = (ipsec.get("configured") or {}).get("summary") or {}
-    # An installed stack nobody runs is not a migration gap (#289): it needs
-    # a configured connection or an enabled service.
-    in_use = bool(summary.get("connections") or ipsec.get("service_enabled") is True)
-    present = bool(ipsec.get("available") or summary.get("connections")) and in_use
+    # An installed stack nobody runs is not a migration gap (#289).  Say so
+    # only on positive knowledge: the scan counted every connection (also
+    # those on default proposals) and found none, and the daemon unit is
+    # known not to be enabled.  A missing count or flag keeps the old result.
+    defined = summary.get("connections_defined")
+    unused = (
+        defined == 0
+        and not summary.get("connections")
+        and ipsec.get("service_enabled") is False
+    )
+    present = bool(ipsec.get("available") or summary.get("connections")) and not unused
+    in_use = not unused
     cap, cap_from = ike_capable(report)
     conf, conf_from = ike_configured(report)
     note = None
@@ -350,8 +358,9 @@ def _service_kind(listener: Mapping[str, Any]) -> str:
         return "ssh"
     if listener.get("protocol") == "udp":
         # Plain UDP can't carry TLS (only DTLS / QUIC, which nothing here
-        # detects): a mapped library is no evidence of TLS (#290).
-        return "other"
+        # detects): a mapped library is no evidence of TLS (#290).  UDP/443
+        # is the QUIC (HTTP/3, TLS 1.3) port: kept visible, with no verdict.
+        return "quic" if listener.get("port") == 443 else "other"
     return "tls"
 
 
@@ -384,6 +393,14 @@ def _services(
         )
         if kind == "ssh":
             v = dict(protocols["ssh"])
+        elif kind == "quic":
+            v = _verdict(
+                None,
+                None,
+                [f"service_crypto_linkage.listeners[{i}].crypto_libraries"],
+                [],
+                note="UDP/443 may be QUIC; the mapped library is the only evidence",
+            )
         else:
             capable = cap["library_pqc_capable"]
             cap_from = [f"service_crypto_linkage.listeners[{i}].crypto_libraries"] + (
@@ -439,13 +456,17 @@ def _services(
             # (a bundled old library, a Go binary's own default) are gaps
             # in their own right.
             "follows_host_default": (
-                not own_default and v["state"] == protocols[kind]["state"]
+                kind != "quic"
+                and not own_default
+                and v["state"] == protocols[kind]["state"]
             ),
             "listeners": [f"service_crypto_linkage.listeners[{i}]"],
         }
         if own_config:
             items[key]["service_config"] = own_config[0]
-        if kind == "tls":
+        if kind == "quic":
+            items[key]["tls_evidence"] = "udp_port_only"
+        elif kind == "tls":
             # What says this port speaks TLS (#290); "library_linkage" means
             # only that the process maps a TLS library.
             items[key]["tls_evidence"] = (
