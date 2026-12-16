@@ -218,7 +218,8 @@ def _read_pem_file(path: Path) -> tuple[list[bytes], dict[str, Any] | None]:
     """Certificates (DER) in a PEM/DER file plus private-key metadata when
     the file holds a key.  The key dict carries only the header-derived
     type, size, mtime and permission bits; key bytes never leave this
-    function.  A ``.key`` file is read for its header only (#295)."""
+    function.  A ``.key`` file is read for its header only, unless that header
+    shows a certificate (#295)."""
     try:
         st = path.stat()
         if st.st_size > MAX_PEM_FILE_BYTES:
@@ -236,6 +237,10 @@ def _read_pem_file(path: Path) -> tuple[list[bytes], dict[str, Any] | None]:
                     label,
                     label.startswith(b"ENCRYPTED") or _PEM_ENCRYPTED_HDR in head,
                 )
+            if b"CERTIFICATE" not in head:
+                # Neither a PEM key nor a PEM certificate (a DER key, say):
+                # nothing to report, so don't read the rest (#295).
+                return [], None
         data = path.read_bytes()
     except OSError as e:
         log.debug("crypto_material: cannot read %s: %s", path, e)

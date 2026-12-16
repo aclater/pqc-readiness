@@ -623,3 +623,24 @@ def test_encrypted_legacy_header_is_seen_in_the_header_bytes(tmp_path) -> None:
     _write(tmp_path / "old.key", body + "-----END RSA " + _PRIV + "-----\n")
     (k,) = _scan(tmp_path)["private_keys"]
     assert k["key_type"] == "RSA" and k["encrypted"] is True
+
+
+def test_unrecognised_key_file_is_not_read_whole(tmp_path, monkeypatch) -> None:
+    """A .key file without a PEM key or certificate header (a DER key) is
+    skipped after the header read (#295)."""
+    _write(tmp_path / "der.key", b"\x30\x82\x04\xa4" + secrets.token_bytes(1200))
+    real = Path.read_bytes
+
+    def no_whole_read(self):  # noqa: ANN001
+        if self.name == "der.key":
+            raise AssertionError("must not be read whole")
+        return real(self)
+
+    monkeypatch.setattr(Path, "read_bytes", no_whole_read)
+    r = _scan(tmp_path)
+    assert r["private_keys"] == []
+
+
+def test_certificate_in_a_key_named_file_is_still_found(tmp_path) -> None:
+    _write(tmp_path / "chain.key", to_pem(build_cert(subject="odd.example")), 0o644)
+    assert _scan(tmp_path)["summary"]["certificates"] == 1
