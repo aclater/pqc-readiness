@@ -50,6 +50,12 @@ STATES: tuple[str, ...] = (
 )
 PROTOCOLS: tuple[str, ...] = ("tls", "ssh", "ipsec")
 
+# TCP ports that speak TLS (IANA registry): a listener on one is TLS
+# evidence beyond the mapped library.
+_TLS_PORTS = frozenset(
+    {443, 465, 563, 636, 853, 989, 990, 992, 993, 995, 2376, 5671, 6443, 8443, 9443}
+)
+
 # Process names whose listener speaks SSH rather than TLS.
 _SSH_DAEMONS = frozenset({"sshd", "sshd-session", "sshd-auth"})
 
@@ -78,6 +84,7 @@ def _verdict(
     configured_from: list[str],
     note: str | None = None,
     present: bool = True,
+    basis: str | None = None,
 ) -> dict[str, Any]:
     out: dict[str, Any] = {
         "state": classify(capable, configured) if present else "not_present",
@@ -91,6 +98,12 @@ def _verdict(
     }
     if note:
         out["note"] = note
+    if basis and present and configured is not None:
+        # Where `configured` came from: the server's own effective settings
+        # ("sshd") or the system crypto policy's default ("crypto_policy"),
+        # which can't see a local override (#288).
+        out["basis"] = basis
+        out["verified"] = basis != "crypto_policy"
     return out
 
 
@@ -288,6 +301,9 @@ def _ssh(report: Mapping[str, Any]) -> dict[str, Any]:
     cap, cap_from = ssh_capable(report)
     conf, conf_from = ssh_configured(report)
     note = None
+    basis = None
+    if conf_from:
+        basis = "crypto_policy" if conf_from[0].startswith("crypto_policy") else "sshd"
     if conf is True and sshd.get("pqc_first") is False:
         note = f"PQC offered, but {sshd.get('first_kex')} is preferred first"
     elif sshd.get("unreadable") and (
@@ -296,16 +312,37 @@ def _ssh(report: Mapping[str, Any]) -> dict[str, Any]:
         note = "sshd configuration not readable by this user; " + (
             _config_read.PERMISSION_HINT
         )
-    return _verdict(cap, conf, cap_from, conf_from, note=note, present=present)
+    if basis == "crypto_policy":
+        # Say the state is assumed, whatever the reason sshd wasn't read.
+        note = (note + "; " if note else "") + "state assumed from the crypto policy"
+    return _verdict(
+        cap, conf, cap_from, conf_from, note=note, present=present, basis=basis
+    )
 
 
 def _ipsec(report: Mapping[str, Any]) -> dict[str, Any]:
     ipsec = report.get("ipsec_pqc") or {}
     summary = (ipsec.get("configured") or {}).get("summary") or {}
-    present = bool(ipsec.get("available") or summary.get("connections"))
+    # An installed stack nobody runs is not a migration gap (#289).  Say so
+    # only on positive knowledge: the scan counted every connection (also
+    # those on default proposals) and found none, and the daemon unit is
+    # known not to be enabled.  A missing count or flag keeps the old result.
+    defined = summary.get("connections_defined")
+    unused = (
+        defined == 0
+        and not summary.get("connections")
+        and ipsec.get("service_enabled") is False
+    )
+    present = bool(ipsec.get("available") or summary.get("connections")) and not unused
+    in_use = not unused
     cap, cap_from = ike_capable(report)
     conf, conf_from = ike_configured(report)
     note = None
+    if ipsec.get("available") and not in_use:
+        note = (
+            f"{ipsec.get('implementation') or 'IPsec'} is installed but no "
+            "connection is configured and its service is not enabled"
+        )
     mismatch = (ipsec.get("configured") or {}).get("capability_mismatch") or {}
     if mismatch.get("connections"):
         note = "connections the installed stack can't load: " + ", ".join(
@@ -319,6 +356,11 @@ def _service_kind(listener: Mapping[str, Any]) -> str:
     exe = str(listener.get("exe") or "")
     if name in _SSH_DAEMONS or exe.rsplit("/", 1)[-1] in _SSH_DAEMONS:
         return "ssh"
+    if listener.get("protocol") == "udp":
+        # Plain UDP can't carry TLS (only DTLS / QUIC, which nothing here
+        # detects): a mapped library is no evidence of TLS (#290).  UDP/443
+        # is the QUIC (HTTP/3, TLS 1.3) port: kept visible, with no verdict.
+        return "quic" if listener.get("port") == 443 else "other"
     return "tls"
 
 
@@ -332,6 +374,7 @@ def _services(
     items: dict[tuple[Any, ...], dict[str, Any]] = {}
     no_crypto = 0
     unattributed = 0
+    udp_skipped = 0
     for i, ln in enumerate(scl.get("listeners") or []):
         if not ln.get("process"):
             unattributed += 1
@@ -341,12 +384,23 @@ def _services(
             no_crypto += 1
             continue
         kind = _service_kind(ln)
+        if kind == "other":
+            udp_skipped += 1
+            continue
         own_default = False
         own_config = (
             _config_services.endpoint_for_listener(stc, ln) if kind == "tls" else None
         )
         if kind == "ssh":
             v = dict(protocols["ssh"])
+        elif kind == "quic":
+            v = _verdict(
+                None,
+                None,
+                [f"service_crypto_linkage.listeners[{i}].crypto_libraries"],
+                [],
+                note="UDP/443 may be QUIC; the mapped library is the only evidence",
+            )
         else:
             capable = cap["library_pqc_capable"]
             cap_from = [f"service_crypto_linkage.listeners[{i}].crypto_libraries"] + (
@@ -402,12 +456,26 @@ def _services(
             # (a bundled old library, a Go binary's own default) are gaps
             # in their own right.
             "follows_host_default": (
-                not own_default and v["state"] == protocols[kind]["state"]
+                kind != "quic"
+                and not own_default
+                and v["state"] == protocols[kind]["state"]
             ),
             "listeners": [f"service_crypto_linkage.listeners[{i}]"],
         }
         if own_config:
             items[key]["service_config"] = own_config[0]
+        if kind == "quic":
+            items[key]["tls_evidence"] = "udp_port_only"
+        elif kind == "tls":
+            # What says this port speaks TLS (#290); "library_linkage" means
+            # only that the process maps a TLS library.
+            items[key]["tls_evidence"] = (
+                "service_config"
+                if own_config
+                else "well_known_port"
+                if ln.get("port") in _TLS_PORTS
+                else "library_linkage"
+            )
     services = sorted(
         items.values(),
         key=lambda s: (str(s["process"]), int(s["port"] or 0), str(s["protocol"])),
@@ -424,6 +492,10 @@ def _services(
         ),
         "listeners_without_crypto_library": no_crypto,
         "listeners_unattributed": unattributed,
+        "linkage_only": sum(
+            1 for s in services if s.get("tls_evidence") == "library_linkage"
+        ),
+        "udp_listeners_skipped": udp_skipped,
     }
 
 
