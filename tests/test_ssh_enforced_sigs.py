@@ -125,3 +125,22 @@ def test_detect_sshd_reads_signature_lists_and_pqc_required(
     assert got["pqc_host_key_algorithm_offered"] is True
     assert got["pqc_pubkey_algorithm_accepted"] is False
     assert got["pubkey_accepted_algorithms"] == ["ssh-ed25519"]
+
+
+def test_gap_verdict_separates_enforced_from_deployed() -> None:
+    from pqc_readiness import gap
+
+    def rep(required: bool) -> dict:
+        return {
+            "sshd": {
+                "available": True,
+                "openssh_supports_pqc_kex": True,
+                "pqc_offered": True,
+                "pqc_required": required,
+            }
+        }
+
+    assert gap.compute_gap(rep(True))["protocols"]["ssh"]["pqc_required"] is True
+    ssh = gap.compute_gap(rep(False))["protocols"]["ssh"]
+    assert ssh["state"] == "deployed" and ssh["pqc_required"] is False
+    assert "pqc_required" not in gap.compute_gap({})["protocols"]["ssh"]

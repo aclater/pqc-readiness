@@ -579,7 +579,28 @@
       "kex_source": "configured",
       "openssh_supports_pqc_kex": null,
       "pqc_first": false,
+      "pqc_host_key_algorithm_offered": false,
       "pqc_offered": false,
+      "pqc_pubkey_algorithm_accepted": false,
+      "pqc_required": false,
+      "pubkey_accepted_algorithms": [
+        "ecdsa-sha2-nistp256",
+        "ecdsa-sha2-nistp256-cert-v01@openssh.com",
+        "sk-ecdsa-sha2-nistp256@openssh.com",
+        "sk-ecdsa-sha2-nistp256-cert-v01@openssh.com",
+        "ecdsa-sha2-nistp384",
+        "ecdsa-sha2-nistp384-cert-v01@openssh.com",
+        "ecdsa-sha2-nistp521",
+        "ecdsa-sha2-nistp521-cert-v01@openssh.com",
+        "ssh-ed25519",
+        "ssh-ed25519-cert-v01@openssh.com",
+        "sk-ssh-ed25519@openssh.com",
+        "sk-ssh-ed25519-cert-v01@openssh.com",
+        "rsa-sha2-256",
+        "rsa-sha2-256-cert-v01@openssh.com",
+        "rsa-sha2-512",
+        "rsa-sha2-512-cert-v01@openssh.com"
+      ],
       "source": "config files"
     },
     "tpm_pqc": {

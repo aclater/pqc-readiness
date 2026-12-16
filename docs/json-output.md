@@ -748,6 +748,7 @@ A verdict (each `protocols.*` entry, and each service item):
 | `capable` | bool \| null | TLS: the system OpenSSL offers a hybrid or pure ML-KEM TLS group (`openssl.tls_groups`), else `openssl.pqc_native`, else, offline, `openssl.pqc_native_expected`. SSH: `sshd.openssh_supports_pqc_kex`, else `ssh_pqc.kex_groups`. IPsec: `ipsec_pqc.pqc`. Services: the library the process maps (`library_pqc_capable`) or its Go default. |
 | `configured` | bool \| null | TLS: `crypto_policy.pqc_enabled.tls_key_exchange`, else `openssl.config.pqc_key_exchange_by_default`. SSH: `sshd.pqc_offered` (sshd's effective `KexAlgorithms`), else the policy's server setting. IPsec: a configured connection offers ML-KEM, else the policy's IKE setting. Go services: their own crypto/tls default, which ignores the system policy. |
 | `evidence` | object | `{capable, configured}`: lists of JSON paths into this report for the fields that decided each value. Empty for `not_present`. |
+| `pqc_required` | bool | Optional, SSH only, on a `deployed` verdict when sshd's effective list is known (#296): `true` is the enforced end state (no classical key exchange method is accepted, older clients are refused); `false` means a classical method is still accepted, so the host is not downgrade-proof. |
 | `note` | string | Optional. SSH: PQC is offered but a classical method is preferred first. IPsec: connections the installed stack can't load (`ipsec_pqc.configured.capability_mismatch`). |
 
 `services`:
