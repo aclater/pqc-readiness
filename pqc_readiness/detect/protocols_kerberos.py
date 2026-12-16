@@ -498,7 +498,7 @@ def parse_keytab_stream(f: BinaryIO, size: int) -> dict[str, Any]:
             raise KeytabError("key length does not match its enctype")
         seek(pos + keylen)  # key contents: skipped, never read
         kvno = kvno8
-        if end - pos == 4:  # anything else is not a trailing kvno
+        if end - pos >= 4:  # Heimdal adds a flags word after the kvno
             (kvno32,) = num("I", end)
             if kvno32:
                 kvno = kvno32

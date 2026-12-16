@@ -437,3 +437,10 @@ def test_false_key_length_cannot_expose_key_bytes() -> None:
         kb.parse_keytab_stream(spy, len(data))
     start = data.index(RANDOM_KEY[:32])
     assert all(hi <= start or lo >= start + 32 for lo, hi in spy.ranges)
+
+
+def test_keytab_kvno32_followed_by_heimdal_flags() -> None:
+    """Heimdal writes a 32-bit flags word after the 32-bit kvno."""
+    rec = _entry("host/h.example.com@EXAMPLE.COM", 44, 17, kvno32=300)
+    data = _keytab([rec + struct.pack(">I", 0)])
+    assert [e["kvno"] for e in kb.parse_keytab(data)["entries"]] == [300]
