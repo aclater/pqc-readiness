@@ -127,7 +127,8 @@ def _render_text_accelerators(r: _report.Report) -> list[str]:
             "           Verify firmware version against vendor's PQC release notes."
         )
     if r.tpm_pqc.get("present"):
-        marker = "yes" if r.tpm_pqc.get("pqc_advertised") else "no"
+        advertised = r.tpm_pqc.get("pqc_advertised")
+        marker = "unknown" if advertised is None else "yes" if advertised else "no"
         L.append(
             f"     TPM PQC algorithms advertised: {marker}  ({r.tpm_pqc.get('note', '')})"
         )
@@ -565,7 +566,7 @@ def _render_text_cnsa_2_0(r: _report.Report) -> list[str]:
         f"   AES-256    (symmetric): {'yes' if r.cnsa_2_0.get('symmetric_compliant') else 'no'}"
     )
     L.append(
-        f"   SHA-384/512 (hash, hw): {'yes' if r.cnsa_2_0.get('hash_compliant') else 'no'}"
+        f"   SHA-384/512 (hash):     {'yes' if r.cnsa_2_0.get('hash_compliant') else 'no'}"
     )
     for note in r.cnsa_2_0.get("notes") or []:
         L.append(C.wrap(C.YELLOW, f"   note: {note}"))
