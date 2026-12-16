@@ -20,6 +20,10 @@ changes it.
 
 ## Unreleased
 
+- Deployment gap, SSH: each SSH verdict carries `basis` (`sshd` or `crypto_policy`) and `verified`. When `sshd_config` can't be read the state still comes from the crypto policy, but it is now marked as assumed in the text note and counted apart in `--aggregate` (`hosts_by_protocol_basis`) (#288).
+- Deployment gap, IPsec: Libreswan or strongSwan that is merely installed (no configured connection, daemon unit not enabled) is `not_present` with an explanatory note, no longer `capable_not_configured`. New `ipsec_pqc.service_enabled` and `configured.summary.default_proposals`; the text report no longer counts template proposals as connections (#289).
+- Deployment gap, services: UDP listeners are no longer classed as TLS services (`services.udp_listeners_skipped`), and each TLS item names its evidence in `tls_evidence` (`service_config`, `well_known_port` or `library_linkage`), counted by `services.linkage_only` and `services_by_tls_evidence` in `--aggregate` (#290).
+
 ## 2.4.0 - 2026-10-15: IPsec facts from the host, schema 1.8
 
 Version **2.4.0**. `ipsec_pqc` gained nested fields, so the schema goes to

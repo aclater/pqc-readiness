@@ -382,6 +382,13 @@ def scan_ike_proposals() -> dict[str, Any]:
         "proposals": proposals,
         "summary": {
             "ike_proposals": len(ike),
+            # Proposals of a "%default"-style template (the crypto policy's
+            # defaults), not of a connection (#289).
+            "default_proposals": sum(
+                1
+                for p in ike
+                if not p["connection"] or str(p["connection"]).startswith("%")
+            ),
             **counts,
             "connections": len(conns),
             "connections_offering_pqc": len(pqc_conns),

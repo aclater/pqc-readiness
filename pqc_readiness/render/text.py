@@ -243,7 +243,13 @@ def _render_text_ssh_ipsec_nss(r: _report.Report) -> list[str]:
             f"   {impl + ':':<15}PQC support {'yes' if r.ipsec_pqc.get('pqc') else 'no'}"
         )
     ike_sum = (r.ipsec_pqc.get("configured") or {}).get("summary") or {}
-    if ike_sum.get("ike_proposals"):
+    if ike_sum.get("ike_proposals") and not ike_sum.get("connections"):
+        L.append(
+            "   IKE config:    no connection configured; "
+            f"{ike_sum.get('default_proposals', ike_sum['ike_proposals'])} "
+            "default proposal(s) from the policy or a template"
+        )
+    elif ike_sum.get("ike_proposals"):
         L.append(
             f"   IKE config:    {ike_sum['ike_proposals']} proposal(s) in "
             f"{ike_sum.get('connections', 0)} connection(s); ML-KEM offered by "
@@ -966,7 +972,14 @@ def _render_text_deployment_gap(r: _report.Report) -> list[str]:
         1 for svc in services.get("items") or [] if svc.get("follows_host_default")
     )
     if same:
-        L.append(f"   ({same} more service(s) follow the host defaults above)")
+        linkage = sum(
+            1
+            for svc in services.get("items") or []
+            if svc.get("follows_host_default")
+            and svc.get("tls_evidence") == "library_linkage"
+        )
+        extra = f"; {linkage} only link a TLS library" if linkage else ""
+        L.append(f"   ({same} more service(s) follow the host defaults above{extra})")
     L.append("")
     return L
 

@@ -316,7 +316,34 @@ def detect_ipsec_pqc(
             ),
         }
     out["configured"] = configured
+    if out.get("available"):
+        out["service_enabled"] = _ipsec_service_enabled()
     return out
+
+
+# Units that run the installed IPsec daemon (Libreswan, strongSwan).
+_IPSEC_UNITS = (
+    "ipsec.service",
+    "strongswan.service",
+    "strongswan-starter.service",
+    "strongswan-swanctl.service",
+)
+
+
+def _ipsec_service_enabled() -> bool:
+    """Whether an IPsec daemon unit is enabled to start at boot (#289).
+
+    Read from the unit symlinks, so it works for a live host, --host-mount
+    and an offline --root tree alike."""
+    for unit in _IPSEC_UNITS:
+        for wants in (
+            "/etc/systemd/system/multi-user.target.wants",
+            "/etc/systemd/system/default.target.wants",
+        ):
+            p = _platform.host_path(f"{wants}/{unit}")
+            if _platform.safe_is_symlink(p) or _platform.safe_exists(p):
+                return True
+    return False
 
 
 def _detect_ipsec_capability(family: str) -> dict[str, Any]:
