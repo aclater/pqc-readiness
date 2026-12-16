@@ -21,6 +21,7 @@ changes it.
 ## Unreleased
 
 - CNSA 2.0 hash check: SHA-384 and SHA-512 count as available when `/proc/crypto` lists them under any driver, including the `lib/crypto` drivers (`sha512-lib`) of kernel 7.x, so the same host no longer flips from `compliant` to `partial` between kernels. Hardware acceleration is reported separately as `cnsa_2_0.hash_hw_accelerated` (informational) (#286).
+- Recommendations: `nist-civilian` and `commercial` TLS roles now recommend the hybrid group (`X25519MLKEM768`) that mainstream clients offer, with an interoperability caveat for the key exchange and for PQC certificates on every `tls-server` / `tls-client` recommendation; `cnsa-2.0` stays pure (#291).
 
 ## 2.4.0 - 2026-10-15: IPsec facts from the host, schema 1.8
 

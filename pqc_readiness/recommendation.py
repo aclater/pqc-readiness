@@ -404,7 +404,6 @@ def _recommend_kem(
 ) -> tuple[str, str, str]:
     """Policy-driven KEM choice shared by the TLS roles.  Returns
     (algorithm, mode, reason) and appends any ISA caveat to `caveats`."""
-    pref = POLICY_PREFERENCES[policy]
     if policy == "cnsa-2.0":
         kem_chosen = "ML-KEM-1024"
         if _isa_supports_large_params(isa, accel_pqc):
