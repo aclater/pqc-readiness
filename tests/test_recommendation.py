@@ -86,12 +86,12 @@ def test_cnsa_2_0_picks_ml_kem_1024_and_ml_dsa_87(isa_tier: str) -> None:
 
 
 @pytest.mark.parametrize("isa_tier", ["excellent", "good", "poor"])
-def test_nist_civilian_picks_ml_kem_768_pure(isa_tier: str) -> None:
+def test_nist_civilian_picks_ml_kem_768_hybrid(isa_tier: str) -> None:
     r = _make_report(isa_tier=isa_tier)
     rec = pr.recommend(r, policy="nist-civilian", role="tls-server")
     sub = rec["recommendations"]["nist-civilian"]
     assert sub["kem"]["algorithm"] == "ML-KEM-768"
-    assert sub["kem"]["mode"] == "pure"
+    assert sub["kem"]["mode"] == "hybrid"
     assert sub["signature"]["algorithm"] == "ML-DSA-65"
     assert sub["hash"]["algorithm"] == "SHA-256"
 
@@ -108,12 +108,12 @@ def test_eu_anssi_bsi_picks_hybrid(isa_tier: str) -> None:
 
 
 @pytest.mark.parametrize("isa_tier", ["excellent", "good", "poor"])
-def test_commercial_picks_pure_ml_kem_768(isa_tier: str) -> None:
+def test_commercial_picks_hybrid_ml_kem_768(isa_tier: str) -> None:
     r = _make_report(isa_tier=isa_tier)
     rec = pr.recommend(r, policy="commercial", role="tls-server")
     sub = rec["recommendations"]["commercial"]
     assert sub["kem"]["algorithm"] == "ML-KEM-768"
-    assert sub["kem"]["mode"] == "pure"
+    assert sub["kem"]["mode"] == "hybrid"
     assert sub["signature"]["algorithm"] == "ML-DSA-65"
     assert sub["hash"]["algorithm"] == "SHA-256"
 
@@ -142,7 +142,7 @@ def test_recommendations_differ_across_policies_for_same_host() -> None:
     # ANSSI/BSI vs. NIST civilian: same algorithm, different mode.
     assert anssi["kem"]["algorithm"] == nist["kem"]["algorithm"]
     assert anssi["kem"]["mode"] == "hybrid"
-    assert nist["kem"]["mode"] == "pure"
+    assert nist["kem"]["mode"] == "hybrid"
 
     # Commercial vs. NIST civilian: same KEM, but FIPS-required differs
     # (commercial does not flag a FIPS caveat when FIPS is off).
@@ -156,8 +156,7 @@ def test_recommendations_differ_across_policies_for_same_host() -> None:
         "FIPS" not in c for c in rec2["recommendations"]["eu-anssi-bsi"]["caveats"]
     )
 
-    # Commercial mode on the original host should be pure.
-    assert comm["kem"]["mode"] == "pure"
+    assert comm["kem"]["mode"] == "hybrid"
 
 
 # ---------------------------------------------------------------------------
@@ -256,9 +255,9 @@ def test_unknown_role_raises() -> None:
 
 _EXPECTED_TLS = {
     "cnsa-2.0": ("ML-KEM-1024", "pure", "ML-DSA-87", "SHA-384"),
-    "nist-civilian": ("ML-KEM-768", "pure", "ML-DSA-65", "SHA-256"),
+    "nist-civilian": ("ML-KEM-768", "hybrid", "ML-DSA-65", "SHA-256"),
     "eu-anssi-bsi": ("ML-KEM-768", "hybrid", "ML-DSA-65", "SHA-256"),
-    "commercial": ("ML-KEM-768", "pure", "ML-DSA-65", "SHA-256"),
+    "commercial": ("ML-KEM-768", "hybrid", "ML-DSA-65", "SHA-256"),
 }
 
 
@@ -304,12 +303,13 @@ def test_tls_client_middlebox_caveat_for_ml_kem_1024() -> None:
     assert "1568 bytes" in caveat[0]
 
 
-def test_tls_client_no_middlebox_caveat_for_pure_ml_kem_768() -> None:
-    """A pure ML-KEM-768 share (1184 bytes) stays under the threshold."""
+def test_tls_client_middlebox_caveat_for_the_hybrid_default() -> None:
+    """The hybrid default (X25519MLKEM768, 1216 bytes) crosses the
+    middlebox threshold that a pure ML-KEM-768 share (1184) stays under."""
     r = _make_report(isa_tier="excellent")
     for policy in ("nist-civilian", "commercial"):
         sub = pr.recommend(r, policy, "tls-client")["recommendations"][policy]
-        assert not any("middlebox" in c for c in sub["caveats"])
+        assert any("1216 bytes" in c for c in sub["caveats"])
 
 
 def test_tls_client_hybrid_share_size_includes_classical_component() -> None:
@@ -567,3 +567,28 @@ def test_policy_preferences_are_documented() -> None:
         assert pref["authority"], f"{name} missing authority"
         assert pref["citation"], f"{name} missing citation"
         assert pref["source"], f"{name} missing source"
+
+
+@pytest.mark.parametrize("role", ["tls-server", "tls-client"])
+@pytest.mark.parametrize("policy", ALL_POLICIES)
+def test_tls_recommendations_carry_interop_caveats(policy: str, role: str) -> None:
+    """A TLS recommendation never presents a pure group without saying
+    peers mostly can't use it, and always says PQC certificates are not
+    usable with public trust yet (#291)."""
+    sub = pr.recommend(_make_report(isa_tier="excellent"), policy, role)[
+        "recommendations"
+    ][policy]
+    text = " ".join(sub["caveats"])
+    assert "PQC certificate (ML-DSA) is not usable" in text
+    if sub["kem"]["mode"] == "pure":
+        assert "fails the handshake" in text
+    else:
+        assert "Pure ML-KEM groups are an option only" in text
+
+
+def test_commercial_and_civilian_tls_default_is_the_hybrid_group() -> None:
+    r = _make_report(isa_tier="excellent")
+    for policy in ("nist-civilian", "commercial"):
+        sub = pr.recommend(r, policy, "tls-server")["recommendations"][policy]
+        assert sub["kem"]["mode"] == "hybrid"
+        assert sub["kem"]["tls_groups"] == ["X25519MLKEM768"]

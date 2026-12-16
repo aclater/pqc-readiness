@@ -64,7 +64,7 @@ not require touching the engine.
   permitted under SP 800-56C Rev. 2; it is not required.
 - **Hash:** SHA-256 or SHA-384 per FIPS 180-4 family.
 - **Engine output:**
-  - KEM: `ML-KEM-768` (pure; hybrid permitted)
+  - KEM: `ML-KEM-768` (TLS: hybrid, `X25519MLKEM768`, what peers offer today; pure only when every peer is controlled)
   - Signature: `ML-DSA-65`
   - Hash: `SHA-256`
   - FIPS-validated cryptographic modules required.
@@ -112,7 +112,7 @@ not require touching the engine.
   on harvest-now-decrypt-later (HNDL) grounds.
 - **Hash:** SHA-256.
 - **Engine output:**
-  - KEM: `ML-KEM-768` (pure; hybrid suggested for HNDL data)
+  - KEM: `ML-KEM-768` (TLS: hybrid, `X25519MLKEM768`; pure only when every peer is controlled)
   - Signature: `ML-DSA-65`
   - Hash: `SHA-256`
 
@@ -158,6 +158,15 @@ special-case a role.
   exceeds 1200 bytes (ML-KEM-1024 under CNSA 2.0, or hybrid
   X25519MLKEM768 under ANSSI/BSI) a caveat warns that some legacy
   middleboxes mishandle large ClientHellos.
+- **Interoperability caveats (#291):** every `tls-server` and `tls-client`
+  recommendation carries two lines in `caveats`, from `INTEROP` in
+  `recommendation.py`. One says which key-exchange groups mainstream
+  clients offer by default (measured December 2026: the hybrid groups, not
+  the pure `MLKEM768` / `MLKEM1024`), so a pure-only server fails their
+  handshakes. The other says a PQC certificate (ML-DSA) is not usable with
+  public trust stores or most clients yet: adopt PQC key exchange now and
+  certificates later, internal CA and mutual TLS first. `cnsa-2.0` stays
+  pure because the regime mandates it.
 
 ### `signing-service`
 
