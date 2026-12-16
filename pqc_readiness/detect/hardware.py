@@ -563,6 +563,8 @@ def detect_tpm_pqc() -> dict[str, Any]:
             "present": _platform.safe_exists(_platform.host_path("/dev/tpmrm0"))
             or _platform.safe_exists(_platform.host_path("/dev/tpm0")),
             "tools": False,
+            # Not queried: unknown, not "no" (#287).
+            "pqc_advertised": None,
             "note": "tpm2-tools not installed; TPM 2.0 chips today do not implement NIST PQC",
         }
         if note:
@@ -570,10 +572,15 @@ def detect_tpm_pqc() -> dict[str, Any]:
         return out
     rc, out_text = _platform._run(["tpm2_getcap", "algorithms"], timeout=5)
     if rc != 0:
+        why = ""
+        if "permission denied" in out_text.lower():
+            why = ": permission denied; run as root or add the user to the tss group"
         out = {
             "present": True,
             "tools": True,
-            "note": "tpm2_getcap failed",
+            # The query failed, so nothing was measured (#287).
+            "pqc_advertised": None,
+            "note": f"tpm2_getcap failed{why}",
             "raw": out_text[:200],
         }
         if note:

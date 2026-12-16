@@ -30,11 +30,12 @@ Encryption Type Numbers" registry (RFC 3961 / 3962 / 6649 / 6803 / 8009 /
 from __future__ import annotations
 
 import argparse
+import io
 import logging
 import re
 import struct
 from pathlib import Path
-from typing import Any
+from typing import Any, BinaryIO
 
 from .. import _platform as _platform
 from .. import registry as _registry
@@ -417,62 +418,88 @@ class KeytabError(ValueError):
     """Malformed keytab."""
 
 
+# Key length in bytes of each enctype with a fixed one.  A record that says
+# otherwise is inconsistent: it is refused before anything after the key is
+# read, so a false length can't make key bytes pass for another field.
+_KEY_LENGTHS = {1: 8, 2: 8, 3: 8, 16: 24, 17: 16, 18: 32, 19: 16, 20: 32, 23: 16}
+_KEY_LENGTHS.update({25: 16, 26: 32})
+
+
 def parse_keytab(data: bytes) -> dict[str, Any]:
-    """Principals, kvnos and enctypes of a FILE keytab.  Key contents are
-    skipped by length and never kept."""
-    if len(data) < 2 or data[0] != 5 or data[1] not in (1, 2):
+    """Principals, kvnos and enctypes of a FILE keytab held in memory (see
+    ``parse_keytab_stream``)."""
+    return parse_keytab_stream(io.BytesIO(data), len(data))
+
+
+def parse_keytab_stream(f: BinaryIO, size: int) -> dict[str, Any]:
+    """Principals, kvnos and enctypes of a FILE keytab read from `f`, which
+    holds `size` bytes.  The format is length-prefixed, so each key block is
+    skipped with a seek: key material is never read into this process
+    (#295).  Pass an unbuffered file, or the OS read-ahead fetches it."""
+    pos = 0
+
+    def read(n: int, limit: int) -> bytes:
+        nonlocal pos
+        if pos + n > limit:
+            raise KeytabError("truncated record")
+        out = b""
+        while len(out) < n:
+            chunk = f.read(n - len(out))
+            if not chunk:
+                raise KeytabError("truncated record")
+            out += chunk
+        pos += n
+        return out
+
+    def seek(to: int) -> None:
+        nonlocal pos
+        f.seek(to)
+        pos = to
+
+    head = read(2, size) if size >= 2 else b""
+    if len(head) < 2 or head[0] != 5 or head[1] not in (1, 2):
         raise KeytabError("not an MIT keytab (bad version bytes)")
-    version = data[1]
+    version = head[1]
     order = ">" if version == 2 else "="
-    pos = 2
     entries: list[dict[str, Any]] = []
 
-    def take(fmt: str, at: int, limit: int) -> tuple[Any, ...]:
-        size = struct.calcsize(order + fmt)
-        if at + size > limit:
-            raise KeytabError("truncated record")
-        return struct.unpack_from(order + fmt, data, at)
+    def num(fmt: str, limit: int) -> tuple[Any, ...]:
+        return struct.unpack(order + fmt, read(struct.calcsize(order + fmt), limit))
 
-    def data_field(at: int, limit: int) -> tuple[bytes, int]:
-        (n,) = take("H", at, limit)
-        at += 2
-        if at + n > limit:
+    def data_field(limit: int) -> bytes:
+        (n,) = num("H", limit)
+        if pos + n > limit:
             raise KeytabError("truncated data field")
-        return data[at : at + n], at + n
+        return read(n, limit)
 
-    while pos + 4 <= len(data):
-        (length,) = take("i", pos, len(data))
-        pos += 4
+    while pos + 4 <= size:
+        (length,) = num("i", size)
         if length == 0:
             break
         if length < 0:
-            pos += -length
+            seek(pos + -length)
             continue
         end = pos + length
-        if end > len(data):
+        if end > size:
             raise KeytabError("record runs past the end of the file")
-        at = pos
-        (count,) = take("H", at, end)
-        at += 2
+        (count,) = num("H", end)
         if version == 1:
             count -= 1  # v1 counts the realm as a component
-        realm, at = data_field(at, end)
-        comps = []
-        for _ in range(count):
-            comp, at = data_field(at, end)
-            comps.append(comp.decode("utf-8", "replace"))
+        realm = data_field(end)
+        comps = [data_field(end).decode("utf-8", "replace") for _ in range(count)]
         if version == 2:
-            at += 4  # name type
-        at += 4  # timestamp
-        (kvno8,) = take("B", at, end)
-        at += 1
-        (enctype, keylen) = take("hH", at, end)
-        at += 4 + keylen  # key contents: skipped, never read
-        if at > end:
+            read(4, end)  # name type
+        read(4, end)  # timestamp
+        (kvno8,) = num("B", end)
+        (enctype, keylen) = num("hH", end)
+        if pos + keylen > end:
             raise KeytabError("key runs past its record")
+        if _KEY_LENGTHS.get(enctype, keylen) != keylen:
+            raise KeytabError("key length does not match its enctype")
+        seek(pos + keylen)  # key contents: skipped, never read
         kvno = kvno8
-        if end - at >= 4:
-            (kvno32,) = take("I", at, end)
+        if end - pos >= 4:  # Heimdal adds a flags word after the kvno
+            (kvno32,) = num("I", end)
             if kvno32:
                 kvno = kvno32
         name, status = ENCTYPES.get(enctype, (f"etype-{enctype}", "unknown"))
@@ -485,7 +512,7 @@ def parse_keytab(data: bytes) -> dict[str, Any]:
                 "status": status,
             }
         )
-        pos = end
+        seek(end)
     return {"format_version": version, "entries": entries}
 
 
@@ -514,15 +541,22 @@ def scan_keytab(path: str) -> dict[str, Any] | None:
         size = p.stat().st_size
         if size > MAX_KEYTAB_BYTES:
             return {"path": path, "readable": False, "reason": "larger than 16 MiB"}
-        data = p.read_bytes()
+        # Unbuffered, and parsed by seeking over each key block: the keys
+        # are never read (#295).
+        with open(p, "rb", buffering=0) as f:
+            try:
+                parsed = parse_keytab_stream(f, size)
+            except KeytabError as e:
+                return {
+                    "path": path,
+                    "readable": True,
+                    "parsed": False,
+                    "reason": str(e),
+                }
     except PermissionError as e:
         return {"path": path, "readable": False, "reason": f"{e.strerror} (needs root)"}
     except (OSError, _packages.RpmdbError) as e:
         return {"path": path, "readable": False, "reason": str(e)}
-    try:
-        parsed = parse_keytab(data)
-    except KeytabError as e:
-        return {"path": path, "readable": True, "parsed": False, "reason": str(e)}
     enctypes: dict[str, int] = {}
     for entry in parsed["entries"]:
         enctypes[entry["enctype"]] = enctypes.get(entry["enctype"], 0) + 1

@@ -13,7 +13,7 @@ prints the same flags with one-line descriptions.
 | `--seconds N` | Override per-operation benchmark duration. Larger values reduce variance at the cost of run time. |
 | `--scan-trust-store` | Walk system trust-store directories and classify every certificate (bundles included) as PQC, hybrid composite, or classical by reading its algorithm OIDs directly; no `openssl` binary needed. |
 | `--trust-store-max-certs N` | Cap on unique certificates classified by `--scan-trust-store` (default 500). When the cap is hit, `trust_store.truncated` is `true` and the text, CBOM, and SARIF outputs say how many certificates were not inspected. |
-| `--scan-crypto-material` | Discover certificates (leaf and CA, key algorithm and size, PQC category, expiry and 2030/2035 flags), private keys and Java keystores under common service paths. Private keys are reported as **metadata only** (PEM header type, file SHA-256, permission bits, and the key algorithm from a matching certificate); key content is never read into the report. See [`crypto_material`](json-output.md#crypto_material). |
+| `--scan-crypto-material` | Discover certificates (leaf and CA, key algorithm and size, PQC category, expiry and 2030/2035 flags), private keys and Java keystores under common service paths. Private keys are reported as **metadata only** (PEM header type, size, mtime, permission bits, and the key algorithm from a matching certificate); no hash of a key is computed and key content never reaches the report (the lines of a key block pass through the process but are not kept, decoded or hashed; see [files that may hold secrets](#files-that-may-hold-secrets)). See [`crypto_material`](json-output.md#crypto_material). |
 | `--crypto-material-path PATH` | Host path to search with `--scan-crypto-material` (repeatable; replaces the default list). Honours `--host-mount`. |
 | `--crypto-material-max-files N` | Cap on candidate files examined by `--scan-crypto-material` (default 5000); `crypto_material.truncated` is set when the cap is hit. |
 | `--scan-packages` | Enumerate installed packages with bundled crypto. Branches on family: the rpm database (rhel / suse; SQLite, Berkeley DB and ndb databases are all read in-process for the inventory, with `rpm -qa` only as the fallback for an unreadable database), `dpkg-query -W` (debian), `pacman -Q` (arch), `apk info -v` (alpine). Families with no registered tool (OpenWrt, Yocto, Buildroot, unknown) are inventoried in-process from whichever database exists: rpm, dpkg, apk, opkg or pacman (opkg as `opkg list-installed` counts it). Normalises to `[{name, version}, ...]`. Under `--host-mount` the host's rpm database is read; the DaemonSet and quadlet mount `/var/lib/rpm` read-only for this. |
@@ -29,6 +29,24 @@ prints the same flags with one-line descriptions.
 | `--host-mount PATH` | Path where the host root is mounted. Host reads of `/proc /sys /dev /etc`, `os-release` and the rpm / dpkg package databases go through it. DaemonSet pattern: host root mounted at `/host`, probe invoked with `--host-mount /host` so reads target the node, not the container image. |
 | `--root PATH` | Scan a filesystem tree offline: a mounted disk image or an extracted container rootfs. Package, certificate, key, crypto-policy, `openssl.cnf`, sshd configuration, service TLS configuration and signing-key checks read `PATH`; CPU, kernel, device, process and benchmark sections are marked not applicable and no readiness tier is computed. Cannot be combined with `--host-mount`, `--bench`, `--bench-tls`, `--scan-services`, `--check`, `--fips-strict` or `--recommend`. See [Scanning images offline](deployment.md#scanning-images-offline). |
 | `--host-name NAME` | Name to report for the scanned host in every output: JSON `hostname` and the `host/<name>` component that `--cbom` and `--sbom` share. Overrides `PQC_HOSTNAME` and the detected name. Use it with `--root`: a tree often has no `/etc/hostname`, and several unnamed offline CBOMs would all be `host/unknown` (#222). |
+
+## Files that may hold secrets
+
+The scanner never changes the host and never reports secret bytes, but a root
+scan opens some files that hold secrets. This is what each flag reads, so you
+can pick flags per environment. Without any `--scan-*` flag none of these
+files is opened.
+
+| Flag | Secret-bearing files it opens | How |
+| --- | --- | --- |
+| `--scan-crypto-material` | Private-key files (`*.key`, and `*.pem` and other certificate suffixes that hold a key); Java keystores (`*.jks`, `*.p12`, `*.pfx`, ...) | A text `.key` file is read line by line: certificate blocks are kept, and the lines inside a private-key block pass through the process but are not kept, decoded or hashed. A binary (DER) `.key` file: its first 256 bytes only. Any other candidate file, and every keystore, is read whole, because certificates can sit beside a key or inside the store; a key in such a file passes through memory unparsed and unhashed, and only certificates are parsed. Keystores are hashed (`sha256`) and a JDK `cacerts` is opened with its published default password. |
+| `--scan-kerberos` | `/etc/krb5.keytab` and other FILE keytabs | Parsed field by field with a seek over each key block; key bytes are not read. Only principal, kvno and enctype are kept. |
+| `--scan-tunnels` | WireGuard `/etc/wireguard/*.conf` (private and pre-shared keys), systemd-networkd `.netdev` files, NetworkManager keyfiles (private and pre-shared keys), OpenVPN configs (inline `<tls-crypt>` and `<key>` blocks); as root, the output of `wg show all preshared-keys` | Read as text and parsed in memory. Only the presence of a pre-shared key is kept. |
+| `--scan-service-configs`, `--scan-services` | Server daemons' TLS configuration files, which can contain key-file passphrases | Read as text; only TLS groups, protocol range and ciphers are kept. |
+| none (the `sshd` section, always on) | `/etc/ssh/ssh_host_*_key.pub` | Only the `.pub` half; the private host key is never opened. |
+
+Every other probe reads public data (certificates, package databases,
+`/proc`, `/sys`, configuration without secrets).
 
 ## Recommendation engine
 

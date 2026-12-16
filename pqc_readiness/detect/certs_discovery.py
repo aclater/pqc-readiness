@@ -5,10 +5,16 @@ aware), classifies every certificate found (leaf vs CA, key algorithm and
 size, PQC category, expiry), and records private keys and Java keystores
 as *metadata only*.
 
-Private-key policy: key bytes are read only to compute the file's SHA-256
-and to see the PEM header label; nothing derived from the key body is
-parsed, kept or emitted.  A key's algorithm and size come from its
-public half: a certificate in the same file, or a certificate with the
+Private-key policy: nothing derived from a key body is parsed, hashed,
+kept or emitted.  A ``.key`` file is read line by line: the lines of
+a private-key block pass through the process but are dropped at once, not
+kept, decoded or hashed; certificate blocks are kept.  A binary (DER)
+``.key`` file is read for its first KEY_HEADER_BYTES bytes only.  Other
+files (``.pem``, ``.crt``, ...) are read whole, because a certificate chain
+may sit next to the key: a key inside one of those passes through memory
+unparsed.  A key's identity is its path, size and mtime (its hash would be
+a verification oracle for a guessed key).  Its algorithm and size come from
+its public half: a certificate in the same file, or a certificate with the
 same file stem (reported as a heuristic).
 """
 
@@ -60,6 +66,9 @@ CRYPTO_MATERIAL_MAX_FILES_DEFAULT = 5000
 # PEM/DER certificate and key files are a few KB; anything above this is
 # not one, so it is skipped rather than read.
 MAX_PEM_FILE_BYTES = 1024 * 1024
+# Enough for the PEM header lines of any private-key format, including the
+# `Proc-Type` / `DEK-Info` lines of a legacy encrypted key (#295).
+KEY_HEADER_BYTES = 256
 MAX_KEYSTORE_BYTES = 32 * 1024 * 1024
 
 _CERT_SUFFIXES = {".pem", ".crt", ".cer", ".der", ".cert"}
@@ -188,16 +197,96 @@ def _mode_info(st: os.stat_result) -> dict[str, Any]:
     }
 
 
+def _key_record(
+    path: Path, st: os.stat_result, label: bytes, encrypted: bool
+) -> dict[str, Any]:
+    return {
+        "path": _host_rel(path),
+        # Never computed: a hash of a private-key file is a verification
+        # oracle for a guessed key.  Kept as null so readers of the old
+        # field keep working (#295).
+        "sha256": None,
+        "key_type": _PEM_KEY_LABELS.get(label, "unknown"),
+        "encrypted": encrypted,
+        "size_bytes": st.st_size,
+        "mtime": datetime.fromtimestamp(st.st_mtime, timezone.utc).strftime(
+            "%Y-%m-%dT%H:%M:%SZ"
+        ),
+        **_mode_info(st),
+    }
+
+
+_PEM_BEGIN = b"-----BEGIN "
+_PEM_CERT_BEGIN_RE = re.compile(rb"-----BEGIN (?:TRUSTED )?CERTIFICATE-----")
+
+
+def _looks_binary(head: bytes) -> bool:
+    odd = sum(1 for b in head if b > 0x7E or (b < 0x20 and b not in b"\t\n\r"))
+    return odd > len(head) // 10
+
+
+def _read_key_file(
+    path: Path, st: os.stat_result
+) -> tuple[list[bytes], dict[str, Any] | None]:
+    """A ``.key`` file, read as a stream of lines (#295): certificate blocks
+    are kept, the key header gives the type, and every line inside a private
+    key block passes through and is dropped at once: not stored, decoded or
+    hashed.  A binary (DER) file is read for its first KEY_HEADER_BYTES
+    bytes only."""
+    with open(path, "rb", buffering=0) as raw:
+        head = raw.read(KEY_HEADER_BYTES)
+    if _looks_binary(head):
+        return [], None
+    cert_text: list[bytes] = []
+    label: bytes | None = None
+    encrypted = False
+    in_key = False
+    in_cert = False
+    body_lines = 0
+    with open(path, "rb") as f:
+        for line in f:
+            if in_key:
+                body_lines += 1
+                if body_lines <= 3 and _PEM_ENCRYPTED_HDR in line:
+                    encrypted = True
+                if line.startswith(b"-----END "):
+                    in_key = False
+                continue  # dropped unstored
+            if in_cert:
+                cert_text.append(line)
+                if line.startswith(b"-----END "):
+                    in_cert = False
+                continue
+            if not line.startswith(_PEM_BEGIN):
+                continue
+            if _PEM_CERT_BEGIN_RE.match(line):
+                in_cert = True
+                cert_text.append(line)
+                continue
+            m = _PEM_KEY_RE.search(line)
+            if m:
+                in_key = True
+                body_lines = 0
+                if label is None:
+                    label = m.group(1)
+                    encrypted = label.startswith(b"ENCRYPTED")
+    certs = _certs.certs_from_pem(b"".join(cert_text)) if cert_text else []
+    key = _key_record(path, st, label, encrypted) if label is not None else None
+    return certs, key
+
+
 def _read_pem_file(path: Path) -> tuple[list[bytes], dict[str, Any] | None]:
     """Certificates (DER) in a PEM/DER file plus private-key metadata when
     the file holds a key.  The key dict carries only the header-derived
-    type, the file hash and permission bits; key bytes never leave this
-    function."""
+    type, size, mtime and permission bits; key bytes never leave this
+    function.  A ``.key`` file is streamed line by line (#295)."""
     try:
         st = path.stat()
         if st.st_size > MAX_PEM_FILE_BYTES:
             log.debug("crypto_material: skipping oversized %s", path)
             return [], None
+        if path.suffix.lower() == ".key":
+            return _read_key_file(path, st)
         data = path.read_bytes()
     except OSError as e:
         log.debug("crypto_material: cannot read %s: %s", path, e)
@@ -211,13 +300,12 @@ def _read_pem_file(path: Path) -> tuple[list[bytes], dict[str, Any] | None]:
     m = _PEM_KEY_RE.search(data)
     if m:
         label = m.group(1)
-        key = {
-            "path": _host_rel(path),
-            "sha256": hashlib.sha256(data).hexdigest(),
-            "key_type": _PEM_KEY_LABELS.get(label, "unknown"),
-            "encrypted": label.startswith(b"ENCRYPTED") or _PEM_ENCRYPTED_HDR in data,
-            **_mode_info(st),
-        }
+        key = _key_record(
+            path,
+            st,
+            label,
+            label.startswith(b"ENCRYPTED") or _PEM_ENCRYPTED_HDR in data,
+        )
     del data
     return certs, key
 
