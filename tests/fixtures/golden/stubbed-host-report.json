@@ -8,10 +8,11 @@
     "boot_chain": {},
     "cnsa_2_0": {
       "hash_compliant": false,
+      "hash_hw_accelerated": false,
       "kem_compliant": false,
       "notes": [
         "OpenSSL not available; cannot verify ML-KEM-1024 (KEM) or ML-DSA-87 (signature) availability.",
-        "/proc/crypto not available; cannot verify AES-256 (symmetric) or hardware-accelerated SHA-384/SHA-512 (hash).",
+        "/proc/crypto not available; cannot verify AES-256 (symmetric) or SHA-384/SHA-512 (hash).",
         "TLS offers PQC key exchange only through groups that do not meet CNSA 2.0 (MLKEM768, X25519MLKEM768): their ML-KEM component is not ML-KEM-1024.  A CNSA 2.0 TLS deployment needs SecP384r1MLKEM1024 (RFC 10024) or pure MLKEM1024 (draft-ietf-tls-mlkem)."
       ],
       "requirements": {

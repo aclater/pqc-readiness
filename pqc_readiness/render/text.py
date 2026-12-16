@@ -566,7 +566,7 @@ def _render_text_cnsa_2_0(r: _report.Report) -> list[str]:
         f"   AES-256    (symmetric): {'yes' if r.cnsa_2_0.get('symmetric_compliant') else 'no'}"
     )
     L.append(
-        f"   SHA-384/512 (hash, hw): {'yes' if r.cnsa_2_0.get('hash_compliant') else 'no'}"
+        f"   SHA-384/512 (hash):     {'yes' if r.cnsa_2_0.get('hash_compliant') else 'no'}"
     )
     for note in r.cnsa_2_0.get("notes") or []:
         L.append(C.wrap(C.YELLOW, f"   note: {note}"))

@@ -435,7 +435,8 @@ Each `host_keys` entry:
 | `kem_compliant` | bool | `ML-KEM-1024` exposed by OpenSSL. |
 | `signature_compliant` | bool | `ML-DSA-87` exposed by OpenSSL. |
 | `symmetric_compliant` | bool | An AES driver with a ≥ 32-byte key in `/proc/crypto`. |
-| `hash_compliant` | bool | Hardware-accelerated SHA-384 **and** SHA-512 drivers in `/proc/crypto`. |
+| `hash_compliant` | bool | SHA-384 **and** SHA-512 both listed in `/proc/crypto` under any driver, including generic and `lib/crypto` (`*-lib`) ones: CNSA 2.0 requires the algorithms, not their hardware acceleration (#286). |
+| `hash_hw_accelerated` | bool | Informational, never part of `status`: both hashes are served by a driver whose name marks hardware acceleration (`-avx2`, `-ni`, `-ce`, ...). `false` on kernels whose `lib/crypto` drivers (`sha512-lib`) don't name the implementation they dispatch to. |
 | `tls_key_exchange` | object | Informational split of the PQC TLS groups OpenSSL offers: `compliant_groups` (ML-KEM-1024 component: `SecP384r1MLKEM1024`, `MLKEM1024`) and `non_compliant_pqc_groups` (e.g. `X25519MLKEM768`). Does not change `status`; a note is added when PQC groups are offered but none is compliant. |
 | `notes` | list[string] | One entry per gap or per input that could not be checked; a false boolean means "missing or not checkable", and `notes` says which. |
 | `requirements` | object | The suite as evaluated: `{kem: ["ML-KEM-1024"], signature: ["ML-DSA-87"], symmetric: ["AES-256"], hash: ["SHA-384", "SHA-512"]}`. |
