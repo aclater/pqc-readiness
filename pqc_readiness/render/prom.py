@@ -154,6 +154,13 @@ def render_prometheus(r: _report.Report) -> str:
         [({"protocol": "tls", **lbl}, v) for lbl, v in tls]
         + [({"protocol": "ssh", **lbl}, v) for lbl, v in ssh_groups],
     )
+    required = _bool((r.sshd or {}).get("pqc_required"))
+    if required is not None:
+        m.family(
+            "ssh_pqc_required",
+            "1 when sshd accepts only hybrid or PQC key exchange methods (no classical method remains).",
+            [({}, required)],
+        )
     hybrid: list[tuple[dict[str, str], float]] = []
     for proto, groups in (("tls", tls), ("ssh", ssh_groups)):
         counts = {lbl["kind"]: v for lbl, v in groups}

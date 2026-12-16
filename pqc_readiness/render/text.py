@@ -201,6 +201,17 @@ def _render_text_ssh_ipsec_nss(r: _report.Report) -> list[str]:
             + (f": {', '.join(pqc)}" if pqc else "")
             + (" (read from the host's binary)" if src == "binary" else "")
         )
+        sigs = r.ssh_pqc.get("key_groups") or {}
+        sig_pqc = (sigs.get("hybrid") or []) + (sigs.get("pure_pqc") or [])
+        if r.ssh_pqc.get("key_types") is not None:
+            L.append(
+                "   OpenSSH sigs:  "
+                + (
+                    f"{', '.join(sig_pqc)} (PQC; other peers need the same OpenSSH)"
+                    if sig_pqc
+                    else "no PQC key or signature types"
+                )
+            )
         kg = r.ssh_pqc.get("kex_groups") or {}
         hyb = kg.get("hybrid") or []
         pure = kg.get("pure_pqc") or []
@@ -224,12 +235,18 @@ def _render_text_ssh_ipsec_nss(r: _report.Report) -> list[str]:
                 if sshd.get("pqc_first")
                 else f", but {sshd.get('first_kex')} first"
             )
+            if sshd.get("pqc_required"):
+                offered += "; PQC required: only hybrid methods accepted"
         else:
             offered = "no PQC key exchange offered"
         via = sshd.get("source")
         if sshd.get("kex_default_source"):
             via = f"{via}; compiled-in default read from the OpenSSH binary"
         L.append(f"   sshd kex:      {offered}  (via {via})")
+        if sshd.get("pqc_host_key_algorithm_offered") or sshd.get(
+            "pqc_pubkey_algorithm_accepted"
+        ):
+            L.append("     PQC signature types enabled in HostKey / PubkeyAccepted")
         keys = [k for k in sshd.get("host_keys") or [] if k.get("readable")]
         if keys:
             L.append(

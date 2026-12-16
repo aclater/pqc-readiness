@@ -28,6 +28,35 @@ from ..detect import protocols_ike as _ike
 _PQC_SSH_TOKEN_RE = re.compile(r"(?:mlkem\d+|kyber\d+|sntrup\d+)", re.IGNORECASE)
 
 
+_PQC_SSH_SIG_TOKEN_RE = re.compile(r"(?:mldsa|ml-dsa|slhdsa|slh-dsa)", re.IGNORECASE)
+
+
+def is_pqc_sig_type(name: str) -> bool:
+    """Whether an SSH key or signature type name is ML-DSA / SLH-DSA based."""
+    return bool(_PQC_SSH_SIG_TOKEN_RE.search(name))
+
+
+def classify_ssh_sig_types(names: list[str]) -> dict[str, list[str]]:
+    """Split SSH key / signature type names into hybrid (a PQC and a
+    classical component, like ssh-mldsa44-ed25519), pure_pqc and classical
+    (everything else, which is what OpenSSH lists today)."""
+    pure: set[str] = set()
+    hybrid: set[str] = set()
+    classical: set[str] = set()
+    for n in names:
+        if is_pqc_sig_type(n):
+            (hybrid if _CLASSICAL_SSH_SIG_PART_RE.search(n) else pure).add(n)
+        else:
+            classical.add(n)
+    return {
+        "pure_pqc": sorted(pure),
+        "hybrid": sorted(hybrid),
+        "classical": sorted(classical),
+    }
+
+
+_CLASSICAL_SSH_SIG_PART_RE = re.compile(r"(?:ed25519|ed448|ecdsa|nistp|rsa)", re.I)
+
 _CLASSICAL_SSH_TOKEN_RE = re.compile(
     r"(?:nistp\d+|x25519|x448|secp\d+r1)",
     re.IGNORECASE,
@@ -207,10 +236,33 @@ def detect_ssh_pqc(
             "reason": f"ssh -Q kex failed (rc={rc})",
         }
     parsed = parse_ssh_kex(out)
+    parsed.update(_ssh_signature_types())
     parsed["version"] = version
     parsed["version_source"] = "cli"
     parsed["kex_source"] = "cli"
     return parsed
+
+
+def _ssh_signature_types() -> dict[str, Any]:
+    """`ssh -Q key` and `ssh -Q sig`, classified (#297).  Data-driven, not
+    version-driven: a build that lists a PQC type can use it."""
+    out: dict[str, Any] = {}
+    for query, field, gfield in (
+        ("key", "key_types", "key_groups"),
+        ("sig", "sig_types", "sig_groups"),
+    ):
+        rc, text = _platform._run(["ssh", "-Q", query], timeout=5)
+        if rc != 0:
+            continue
+        names = sorted({ln.strip() for ln in text.splitlines() if ln.strip()})
+        out[field] = names
+        out[gfield] = classify_ssh_sig_types(names)
+    groups = [out[k] for k in ("key_groups", "sig_groups") if k in out]
+    if groups:
+        out["openssh_supports_pqc_signatures"] = any(
+            g["hybrid"] or g["pure_pqc"] for g in groups
+        )
+    return out
 
 
 def parse_libreswan_version(text: str) -> str | None:

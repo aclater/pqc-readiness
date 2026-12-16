@@ -62,7 +62,7 @@ DEFAULT_HOST_KEYS = (
     "/etc/ssh/ssh_host_ed25519_key",
 )
 _MAX_INCLUDE_DEPTH = 16
-_KEYWORDS = ("kexalgorithms", "hostkeyalgorithms")
+_KEYWORDS = ("kexalgorithms", "hostkeyalgorithms", "pubkeyacceptedalgorithms")
 
 
 def _read_host_file(path: str) -> str | None:
@@ -288,6 +288,12 @@ def _sshd_binary() -> str | None:
     return None
 
 
+def _pqc_sig_in(names: list[str] | None) -> bool | None:
+    if names is None:
+        return None
+    return any(_protocols.is_pqc_sig_type(n) for n in names)
+
+
 def _offered_fields(offered: list[str]) -> dict[str, Any]:
     """The kex fields derived from a concrete offered list."""
     groups = _protocols.classify_ssh_kex(offered)
@@ -299,6 +305,9 @@ def _offered_fields(offered: list[str]) -> dict[str, Any]:
         "first_kex": offered[0] if offered else None,
         "pqc_offered": bool(pqc_names),
         "pqc_first": bool(offered) and offered[0] in pqc_names,
+        # True when PQC is offered and no classical-only method remains: a
+        # client without PQC support is refused (#296).
+        "pqc_required": bool(pqc_names) and not groups["classical"],
     }
 
 
@@ -409,6 +418,17 @@ def detect_sshd(ssh_client: dict[str, Any] | None = None) -> dict[str, Any]:
     hka = values.get("hostkeyalgorithms")
     if hka and hka[:1] not in "+-^":
         result["host_key_algorithms"] = [a for a in hka.split(",") if a]
+    pka = values.get("pubkeyacceptedalgorithms")
+    if pka and pka[:1] not in "+-^":
+        result["pubkey_accepted_algorithms"] = [a for a in pka.split(",") if a]
+    # Whether the effective lists let a PQC signature type be used (#297);
+    # null when a list is unknown (unset, or relative to the default).
+    result["pqc_host_key_algorithm_offered"] = _pqc_sig_in(
+        result.get("host_key_algorithms")
+    )
+    result["pqc_pubkey_algorithm_accepted"] = _pqc_sig_in(
+        result.get("pubkey_accepted_algorithms")
+    )
     host_key_paths = parsed["host_keys"] or list(DEFAULT_HOST_KEYS)
     result["host_keys"] = inventory_host_keys(host_key_paths)
     result["host_keys_pqc"] = any(k.get("pqc") for k in result["host_keys"])

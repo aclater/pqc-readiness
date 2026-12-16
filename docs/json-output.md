@@ -243,6 +243,9 @@ Each list item describes one detected device or HSM client configuration:
 | `pqc_kex` | list[string] | Back-compat flat list of PQC / hybrid methods (ML-KEM hybrids, `sntrup761`); prefer `kex_groups`. |
 | `kex_groups` | object | `pure_pqc` / `hybrid` / `classical` lists, mirroring `openssl.tls_groups`. |
 | `kex_references` | object | Present when `ssh -Q kex` ran. One entry per known PQC kex in `kex_groups.pure_pqc` / `hybrid`: `kem`, `classical`, `cnsa_2_0`, `reference` (`RFC 10042` or `RFC 9941`), `status`, `url`, and `alias_of` for the pre-RFC `sntrup761x25519-sha512@openssh.com` name. |
+| `key_types`, `sig_types` | list[string] | Present when the `ssh` CLI answered: `ssh -Q key` and `ssh -Q sig` (#297). Data-driven, not version-driven. |
+| `key_groups`, `sig_groups` | object | `pure_pqc` / `hybrid` / `classical` split of the two lists above. A name with an ML-DSA or SLH-DSA token and a classical component (`ssh-mldsa44-ed25519`) is hybrid. |
+| `openssh_supports_pqc_signatures` | bool | Present with the lists: the build lists a hybrid or pure PQC key or signature type. Other peers must run the same OpenSSH release to use it. |
 | `reason` | string | Present only when `available` is false. |
 
 ### `ipsec_pqc`
@@ -398,6 +401,10 @@ list exactly.
 | `first_kex` | string | The most-preferred offered method. |
 | `pqc_offered` | bool or null | Any PQC (hybrid or pure) method offered; null when unknown. |
 | `pqc_first` | bool or null | The most-preferred method is PQC; null when unknown. |
+| `pqc_required` | bool | Present with `kex_offered`: PQC is offered and no classical-only method remains in the effective list, so a client without PQC support is refused (#296). `false` for a stock server that lists a hybrid method first but keeps `curve25519-sha256`. |
+| `pubkey_accepted_algorithms` | list of strings | Effective `PubkeyAcceptedAlgorithms` when set explicitly (#297). |
+| `pqc_host_key_algorithm_offered` | bool or null | An ML-DSA / SLH-DSA type is in `host_key_algorithms`; null when that list is not set explicitly (#297). |
+| `pqc_pubkey_algorithm_accepted` | bool or null | Same for `pubkey_accepted_algorithms` (#297). |
 | `host_key_algorithms` | list of strings | Effective `HostKeyAlgorithms` when set explicitly. |
 | `host_keys` | list | One entry per `HostKey` (OpenSSH's default three when none is configured). Read from `<path>.pub`; the private key file is never opened. |
 | `host_keys_pqc` | bool | Any host key is post-quantum. |
@@ -744,6 +751,7 @@ A verdict (each `protocols.*` entry, and each service item):
 | `evidence` | object | `{capable, configured}`: lists of JSON paths into this report for the fields that decided each value. Empty for `not_present`. |
 | `basis` | string | Optional, SSH only, present when `configured` is known (#288): `sshd` when sshd's own effective configuration decided it, `crypto_policy` when the policy's server default did. A policy default can't see a local `KexAlgorithms` line, drop-in or `Match` override, which is where capability and deployment diverge. |
 | `verified` | bool | Optional, with `basis`: `false` for `crypto_policy` (an assumption, even when `state` is `deployed`), `true` for `sshd`. |
+| `pqc_required` | bool | Optional, SSH only, on a `deployed` verdict when sshd's effective list is known (#296): `true` is the enforced end state (no classical key exchange method is accepted, older clients are refused); `false` means a classical method is still accepted, so the host is not downgrade-proof. |
 | `note` | string | Optional. SSH: PQC is offered but a classical method is preferred first, that sshd's configuration was not readable, or that the state is assumed from the crypto policy. IPsec: connections the installed stack can't load (`ipsec_pqc.configured.capability_mismatch`), or that the software is installed but no connection is configured and its service is not enabled (the state is then `not_present`: an unused stack is not a migration gap, #289). |
 
 `services`:

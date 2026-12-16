@@ -588,6 +588,11 @@ def _clients(
 def compute_gap(report: Mapping[str, Any]) -> dict[str, Any]:
     """The `pqc_deployment_gap` object for one report (dict form)."""
     protocols = {"tls": _tls(report), "ssh": _ssh(report), "ipsec": _ipsec(report)}
+    # `deployed` plus pqc_required is the enforced end state: no client
+    # without PQC support is accepted (#296).
+    required = (report.get("sshd") or {}).get("pqc_required")
+    if protocols["ssh"]["state"] == "deployed" and isinstance(required, bool):
+        protocols["ssh"]["pqc_required"] = required
     services = _services(report, protocols)
     clients = _clients(report, protocols)
     gaps: list[str] = []
