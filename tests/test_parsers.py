@@ -784,6 +784,9 @@ def test_parse_proc_crypto_cnsa_rejects_software_only_hashes() -> None:
     assert out["aes_256"] is True
     assert out["sha_384_hw_driver"] is None
     assert out["sha_512_hw_driver"] is None
+    # The algorithms are present, only without a hardware-named driver (#286).
+    assert out["sha_384_driver"] == "sha384-generic"
+    assert out["sha_512_driver"] == "sha512-generic"
 
 
 def test_parse_proc_crypto_cnsa_aes_below_256_not_compliant() -> None:
@@ -847,27 +850,46 @@ def test_evaluate_cnsa_2_0_partial_when_only_ml_kem_768_present() -> None:
 
 
 def test_evaluate_cnsa_2_0_non_compliant_when_nothing_present() -> None:
-    """Old OpenSSL with no PQC, kernel without hardware SHA — every
+    """Old OpenSSL with no PQC, kernel without SHA-2 or AES — every
     field is checked and every field is False → non_compliant."""
     openssl = {
         "available": True,
         "kem_algorithms": [],
         "sig_algorithms": [],
     }
-    proc_crypto = (
-        "name         : sha384\n"
-        "driver       : sha384-generic\n"
-        "\n"
-        "name         : sha512\n"
-        "driver       : sha512-generic\n"
-        "\n"
-    )
+    proc_crypto = "name         : crc32c\ndriver       : crc32c-generic\n\n"
     out = pr.evaluate_cnsa_2_0(openssl, proc_crypto)
     assert out["status"] == "non_compliant"
     assert out["kem_compliant"] is False
     assert out["signature_compliant"] is False
     assert out["symmetric_compliant"] is False
     assert out["hash_compliant"] is False
+
+
+def test_cnsa_hash_check_accepts_lib_crypto_drivers() -> None:
+    """Kernel 7.x serves SHA-2 from lib/crypto (`sha512-lib`).  The suite
+    needs the algorithms, not hardware acceleration (#286)."""
+    text = (
+        "name         : sha512\ndriver       : sha512-lib\n"
+        "module       : kernel\ntype         : shash\n\n"
+        "name         : sha384\ndriver       : sha384-lib\n"
+        "module       : kernel\ntype         : shash\n"
+    )
+    parsed = pr.parse_proc_crypto_cnsa(text)
+    assert parsed["sha_384_driver"] == "sha384-lib"
+    assert parsed["sha_512_driver"] == "sha512-lib"
+    out = pr.evaluate_cnsa_2_0({"available": False}, text)
+    assert out["hash_compliant"] is True
+    assert out["hash_hw_accelerated"] is False
+    assert not any("SHA-" in n and "hardware" in n for n in out["notes"])
+
+
+def test_cnsa_hash_missing_when_a_sha_block_is_absent() -> None:
+    out = pr.evaluate_cnsa_2_0(
+        {"available": False}, "name : sha512\ndriver : sha512-lib\n"
+    )
+    assert out["hash_compliant"] is False
+    assert any("SHA-384 not found" in n for n in out["notes"])
 
 
 def test_evaluate_cnsa_2_0_unknown_when_no_detection_inputs() -> None:
