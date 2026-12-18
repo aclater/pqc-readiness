@@ -16,20 +16,26 @@ on:
 permissions:
   contents: read
 
+# One group per PR *and* per event type.  Concurrency is evaluated for the
+# whole run before any job `if:`, so a skipped comment run in the push
+# review's group would still cancel it (#277).  Pushes cancel older pushes;
+# comment commands cancel older comment commands; neither cancels the other.
 concurrency:
-  group: ai-review-${{ github.event.pull_request.number || github.event.issue.number }}
+  group: ai-review-${{ github.event.pull_request.number || github.event.issue.number }}-${{ github.event_name }}
   cancel-in-progress: true
 
 jobs:
   review:
     # Bots (Dependabot) get no repo secrets.  Comment commands (/review,
     # /improve, /ask) are accepted from the repo owner only, so outside
-    # comments can't spend the API quota or steer the reviewer.
+    # comments can't spend the API quota or steer the reviewer.  Only
+    # comments that start with "/" are commands; a plain reply does nothing.
     if: >-
       github.event.sender.type != 'Bot' &&
       (github.event_name == 'pull_request' && !github.event.pull_request.draft ||
        github.event_name == 'issue_comment' && github.event.issue.pull_request &&
-       github.event.comment.author_association == 'OWNER')
+       github.event.comment.author_association == 'OWNER' &&
+       startsWith(github.event.comment.body, '/'))
     runs-on: ubuntu-latest
     permissions:
       contents: read

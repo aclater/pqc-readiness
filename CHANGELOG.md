@@ -23,6 +23,10 @@ changes it.
 
 ## Unreleased
 
+- CI: a plain comment on a PR no longer cancels the in-flight `ai-review` of
+  the latest push. Comment runs get their own concurrency group and only
+  comments starting with `/` run a review command (#277).
+
 ## 2.6.0 - 2026-12-18: endpoint and client probes, SSH trust and authentication, schema 1.10
 
 Version **2.6.0**. Fields were added (`ssh_trust`, `client_tls_offers`, the
