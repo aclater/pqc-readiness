@@ -164,6 +164,7 @@ full description of each; `pqc-readiness --help` prints them too.
 | Gates | `--check {excellent,good,marginal,poor,cnsa-2.0}`, `--fips-strict` |
 | Where output goes | `--output FILE`, `--save`, `--quiet`, `--no-color` |
 | Fleet | `--aggregate DIR`, `--aggregate-format {json,csv}`, `--observations FILE`, `--observations-max-age-days DAYS` |
+| Endpoint probe | `--observe HOST:PORT[:PROTO]` (connects to the listed endpoints and writes observation records; the only mode that sends anything), `--observe-timeout SECONDS`, `--observe-delay SECONDS` |
 | Other | `--debug`, `--version`, `-h` / `--help` |
 
 ## Distribution support
@@ -222,7 +223,8 @@ apk update && apk add python3         # OpenWrt 25.12 and later
   image without running anything from it, and reports only what the image
   holds, never the scanning machine.
 - **Fleet rollup:** `--aggregate DIR` combines saved JSON reports, and
-  `--observations FILE` joins what network-side tools saw endpoints negotiate.
+  `--observations FILE` joins what network-side tools saw endpoints negotiate;
+  `--observe HOST:PORT` produces those records (TLS, SSH and cleartext detection).
 
 All of these are described in [docs/deployment.md](docs/deployment.md).
 Integration recipes for Dependency-Track, DefectDojo, ServiceNow, Event-Driven

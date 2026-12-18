@@ -8,8 +8,8 @@ within it, to the listening socket from `service_crypto_linkage` (#111).
 The result feeds the three-state verdict (#107); this module only joins
 and counts, it does not grade.
 
-The input is a neutral, versioned record format (schema 1.0, published
-as docs/schemas/endpoint-observation-1.0.schema.json).  Producers write
+The input is a neutral, versioned record format (schema 1.1, published
+as docs/schemas/endpoint-observation-1.1.schema.json; 1.0 remains valid).  Producers write
 small adapters that convert their own output into it; no tool-specific
 parser lives in this repository.  The validator here is stdlib-only,
 because the zipapp ships no data files, and tests keep it in agreement
@@ -33,9 +33,9 @@ from . import algorithms as _algorithms
 from .detect import config as _config
 from .detect import protocols as _protocols
 
-OBSERVATION_SCHEMA_VERSION = "1.0"
+OBSERVATION_SCHEMA_VERSION = "1.1"
 _SUPPORTED_MAJOR = 1
-_SUPPORTED_MINOR = 0
+_SUPPORTED_MINOR = 1
 
 # Transport each protocol runs over.  An observation may state `transport`
 # explicitly; it must then agree with this table.
@@ -45,6 +45,8 @@ PROTOCOL_TRANSPORT: dict[str, str] = {
     "quic": "udp",
     "dtls": "udp",
     "ikev2": "udp",
+    # A TCP service that answered in clear text, not TLS or SSH (1.1).
+    "none": "tcp",
 }
 
 # Kinds of producer, so consumers can weigh evidence without the
@@ -59,7 +61,7 @@ SOURCE_CATEGORIES = (
 
 DEFAULT_MAX_AGE_DAYS = 7.0
 
-_RECORD_KEYS = {
+_RECORD_KEYS_1_0 = {
     "observation_schema_version",
     "id",
     "observed_at",
@@ -76,6 +78,18 @@ _RECORD_KEYS = {
     "certificate_sha256",
     "source",
 }
+# Added in 1.1 (all optional): what a probe learned beyond the negotiated
+# group, and the `none` protocol for a cleartext service.
+_NEW_KEYS_1_1 = {
+    "certificate_public_key_algorithm",
+    "certificate_signature_algorithm",
+    "certificate_issuer",
+    "certificate_not_before",
+    "certificate_not_after",
+    "host_key_algorithm",
+    "cipher",
+}
+_RECORD_KEYS = _RECORD_KEYS_1_0 | _NEW_KEYS_1_1
 _SOURCE_KEYS = {"category", "name", "version"}
 _HEX64 = re.compile(r"^[0-9a-fA-F]{64}$")
 _HOSTNAME = re.compile(
@@ -180,17 +194,18 @@ def validate_record(rec: object, inherited_version: str | None = None) -> list[s
     newer_minor = (
         vt is not None and vt[0] == _SUPPORTED_MAJOR and vt[1] > _SUPPORTED_MINOR
     )
-    unknown = sorted(
-        k for k in rec if k not in _RECORD_KEYS and not str(k).startswith("x-")
-    )
+    # Keys and the `none` protocol added in 1.1 are errors in a 1.0 record.
+    known = _RECORD_KEYS if vt is None or vt >= (1, 1) else _RECORD_KEYS_1_0
+    unknown = sorted(k for k in rec if k not in known and not str(k).startswith("x-"))
     if unknown and not newer_minor:
         errors.append(f"unknown keys: {', '.join(unknown)}")
 
     if _parse_time(rec.get("observed_at")) is None:
         errors.append("observed_at missing or not an RFC 3339 date-time with offset")
     protocol = rec.get("protocol")
-    if protocol not in PROTOCOL_TRANSPORT:
-        errors.append(f"protocol must be one of {', '.join(PROTOCOL_TRANSPORT)}")
+    allowed = [p for p in PROTOCOL_TRANSPORT if p != "none" or known is _RECORD_KEYS]
+    if protocol not in allowed:
+        errors.append(f"protocol must be one of {', '.join(allowed)}")
     transport = rec.get("transport")
     if transport is not None:
         if transport not in ("tcp", "udp"):
@@ -214,7 +229,16 @@ def validate_record(rec: object, inherited_version: str | None = None) -> list[s
     if ip is not None and (not isinstance(ip, str) or _normalise_ip(ip) is None):
         errors.append("ip is not an IPv4 or IPv6 address")
 
-    for key in ("negotiated_group", "tls_version", "id"):
+    for key in (
+        "negotiated_group",
+        "tls_version",
+        "id",
+        "certificate_public_key_algorithm",
+        "certificate_signature_algorithm",
+        "certificate_issuer",
+        "host_key_algorithm",
+        "cipher",
+    ):
         value = rec.get(key)
         if value is not None and (not isinstance(value, str) or not value.strip()):
             errors.append(f"{key} must be a non-empty string")
@@ -225,6 +249,9 @@ def validate_record(rec: object, inherited_version: str | None = None) -> list[s
             or not all(isinstance(v, str) and v for v in value)
         ):
             errors.append(f"{key} must be a list of non-empty strings")
+    for key in ("certificate_not_before", "certificate_not_after"):
+        if rec.get(key) is not None and _parse_time(rec.get(key)) is None:
+            errors.append(f"{key} must be an RFC 3339 date-time with offset")
     cert = rec.get("certificate_sha256")
     if cert is not None and (not isinstance(cert, str) or not _HEX64.match(cert)):
         errors.append("certificate_sha256 must be 64 hex characters")
@@ -456,6 +483,8 @@ def classify_observed(rec: dict[str, Any]) -> tuple[str | None, str]:
     catalogue recognises)."""
     raw = rec.get("negotiated_group")
     protocol = rec.get("protocol")
+    if protocol == "none":
+        return None, "cleartext"
     if protocol == "ikev2":
         names = [n for n in [raw, *(rec.get("additional_key_exchanges") or [])] if n]
         pqc = [n for n in names if _IKE_PQC_RE.search(n)]
@@ -553,6 +582,8 @@ def _capable(
         return entry.ssh_capable
     if protocol == "ikev2":
         return entry.ike_capable
+    if protocol == "none":
+        return None
     return listener["library_pqc_capable"] if listener else None
 
 
@@ -563,6 +594,8 @@ def _configured(
         return entry.ssh_configured
     if protocol == "ikev2":
         return entry.ike_configured
+    if protocol == "none":
+        return None
     if listener and listener["go_default_hybrid"]:
         # Go's crypto/tls ignores the system policy; its default is the setting.
         return True

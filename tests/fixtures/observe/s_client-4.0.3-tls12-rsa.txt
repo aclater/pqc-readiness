@@ -1,0 +1,84 @@
+Connecting to 127.0.0.1
+Can't use SSL_get_servername
+depth=0 CN=legacy.example, O=Fixture
+verify error:num=18:self-signed certificate
+verify return:1
+depth=0 CN=legacy.example, O=Fixture
+verify return:1
+CONNECTED(00000003)
+---
+Certificate chain
+ 0 s:CN=legacy.example, O=Fixture
+   i:CN=legacy.example, O=Fixture
+   a:PKEY: RSA, 2048 (bit); sigalg: sha256WithRSAEncryption
+   v:NotBefore: Dec 18 08:57:43 2026 GMT; NotAfter: Jan 17 08:57:43 2027 GMT
+---
+Server certificate
+-----BEGIN CERTIFICATE-----
+MIIDFjCCAf6gAwIBAgIUJKu1ZzKTpcmFW28WraMhIH06xrowDQYJKoZIhvcNAQEL
+BQAwKzEXMBUGA1UEAwwObGVnYWN5LmV4YW1wbGUxEDAOBgNVBAoMB0ZpeHR1cmUw
+HhcNMjYxMjE4MDg1NzQzWhcNMjcwMTE3MDg1NzQzWjArMRcwFQYDVQQDDA5sZWdh
+Y3kuZXhhbXBsZTEQMA4GA1UECgwHRml4dHVyZTCCASIwDQYJKoZIhvcNAQEBBQAD
+ggEPADCCAQoCggEBAKfZ7yw84E6Z8nw0KOuBgGG/EQ5gLpOIvrcgVW8wypgfjcP6
+5/2Rh+taPn8BQ/Q0nE9XgFfC2gkdoWHZiauYDQyLzZEag4OAwfrFflod6OSHzXcS
+tCF2wM2AWYuQKHBbqT5Z8TWXMB24MIrZ/CDEN2XAO66GEXKkRID3G8U3KBrL+GPS
+Y/MGQIHiAzR9Thfpx1iDxUT9TfV0kdR2nyzm61hIauFraFyEZSk3/lpi0cP4qDKR
+hVvdGbnbZ2lwcgoILyIEuzkM7E7UFO+T+wM4x0T2la6vGhcOrW0ZYNaaVjWwPvDf
+vQWrOc5EKzqWcQuZcK04bOEj9ip8ElucvB5DvfECAwEAAaMyMDAwHQYDVR0OBBYE
+FIaXnkmQ+aHRriT/tGk1t/YubSvYMA8GA1UdEwEB/wQFMAMBAf8wDQYJKoZIhvcN
+AQELBQADggEBAExIVT1b85rx9Q/etCWPTw+0MMSmAY2KX+pR95vdJtSKA4Q4YrFc
+tAXS1z3n2R2I8hUDOo3Ne+5b6F9uO4K2SGhI0EZkDgXCXux65tcB6FzqcaqMjweG
+6lWfn8WeBySLSSkFbwn3uI140IDe/T+mBrr8vdCZ+W5HSll9EoDYPYny9KP/04nP
+sRkYPOYmHy0TszgmEs2myG8nMT9HPURW8U9MCoeuBoKhw7jfLrRNRh2/O4ivwXII
+xDyqm90EsDetfA1N/IIG9bkgbLflEEBt1Z2GvD9WZgteHHhVz/EbkhOH9fB60thz
+AIp2ObWUWLjPlvlTHHUa+OYj8/Gukk2c+5c=
+-----END CERTIFICATE-----
+subject=CN=legacy.example, O=Fixture
+issuer=CN=legacy.example, O=Fixture
+---
+No client certificate CA names sent
+Peer signing digest: SHA256
+Peer signature type: rsa_pss_rsae_sha256
+Peer Temp Key: X25519, 253 bits
+---
+SSL handshake has read 1433 bytes and written 1628 bytes
+Verification error: self-signed certificate
+---
+New, TLSv1.2, Cipher is ECDHE-RSA-AES256-GCM-SHA384
+Protocol: TLSv1.2
+Server public key is 2048 bit
+Secure Renegotiation IS supported
+Compression: NONE
+Expansion: NONE
+No ALPN negotiated
+SSL-Session:
+    Protocol  : TLSv1.2
+    Cipher    : ECDHE-RSA-AES256-GCM-SHA384
+    Session-ID: AC269E2C97DA867A064468DF9ED29DF80DA68DE19CEF53529EE949E3BD3DB3FD
+    Session-ID-ctx: 
+    Master-Key: 476C6C1A6C6F388D38F5F9DE45147B8CA3F85A2D701A1780FC197CE6DA9B99DED986D8FAE7C8890F7DF746FBA15335AB
+    PSK identity: None
+    PSK identity hint: None
+    SRP username: None
+    TLS session ticket lifetime hint: 7200 (seconds)
+    TLS session ticket:
+    0000 - 04 90 22 60 15 1d f4 80-0d e3 6f 1f 87 7c b8 1e   .."`......o..|..
+    0010 - f9 be a4 f5 73 fa a4 4e-34 2b b1 e8 d4 a5 90 5a   ....s..N4+.....Z
+    0020 - 74 8e 42 a9 ee 28 c7 e7-b9 e6 65 ef 12 0a 2f 44   t.B..(....e.../D
+    0030 - 10 a6 2d 7f ca 30 83 9e-f7 29 91 79 3d 75 e5 1f   ..-..0...).y=u..
+    0040 - 9f 64 c2 4c 1b 8b 98 07-05 64 c1 5c 7a 4f 79 4d   .d.L.....d.\zOyM
+    0050 - 3b 19 99 1a 0b 7f 97 d6-18 97 0a 62 6a e6 e1 2a   ;..........bj..*
+    0060 - 6a c7 99 35 29 df 66 d5-b6 6b 36 ab aa 75 b8 ca   j..5).f..k6..u..
+    0070 - 5d 60 d9 6e 12 23 88 e7-1f 1d 45 f8 12 ca 2c ce   ]`.n.#....E...,.
+    0080 - d8 ef a1 91 f9 02 45 f3-94 74 aa c0 43 96 fb cb   ......E..t..C...
+    0090 - e3 b4 83 ff 31 0b b6 d2-49 50 38 4e 63 9f 12 15   ....1...IP8Nc...
+    00a0 - 52 58 99 e1 6c e2 12 61-cf 9f e6 82 5b cc 1e 48   RX..l..a....[..H
+
+    Start Time: 1797584264
+    Timeout   : 7200 (sec)
+    Verify return code: 18 (self-signed certificate)
+    Extended master secret: yes
+---
+ECH: NOT CONFIGURED: -103
+---
+DONE

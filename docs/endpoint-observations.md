@@ -13,15 +13,17 @@ matched to hosts, and gives guidance for writing an adapter.
 
 ## Record format
 
-Schema 1.0, published as JSON Schema in
-[`schemas/endpoint-observation-1.0.schema.json`](schemas/endpoint-observation-1.0.schema.json).
+Schema 1.1, published as JSON Schema in
+[`schemas/endpoint-observation-1.1.schema.json`](schemas/endpoint-observation-1.1.schema.json).
+Schema 1.0 ([`1.0`](schemas/endpoint-observation-1.0.schema.json)) is a
+subset of it and still accepted.
 A file is either:
 
 - an **envelope** object, whose records inherit its version:
 
   ```json
   {
-    "observation_schema_version": "1.0",
+    "observation_schema_version": "1.1",
     "observations": [
       {
         "observed_at": "2026-10-13T11:00:00Z",
@@ -43,7 +45,7 @@ A file is either:
 | --- | --- | --- |
 | `observation_schema_version` | yes, unless inherited from an envelope | `MAJOR.MINOR`. This scanner reads `1.x`. |
 | `observed_at` | yes | RFC 3339 date-time with an offset. |
-| `protocol` | yes | `tls`, `ssh` (TCP); `quic`, `dtls`, `ikev2` (UDP). |
+| `protocol` | yes | `tls`, `ssh` (TCP); `quic`, `dtls`, `ikev2` (UDP); `none` (1.1, TCP): the service answered in clear text, not TLS or SSH. |
 | `transport` | no | `tcp` / `udp`. If present it must agree with `protocol`. |
 | `fqdn` | `fqdn` or `ip` | DNS name the tool connected to. |
 | `ip` | `fqdn` or `ip` | IPv4 or IPv6 address the tool connected to. |
@@ -54,6 +56,11 @@ A file is either:
 | `offered_groups` | no | Groups the endpoint accepted when probed. Informational. |
 | `tls_version` | no | Negotiated TLS version. Informational. |
 | `certificate_sha256` | no | SHA-256 of the leaf certificate DER. Secondary join key. |
+| `certificate_public_key_algorithm` | no | 1.1. Leaf certificate public-key algorithm as the tool names it (`rsaEncryption`, `id-ecPublicKey`, `ML-DSA-65`). |
+| `certificate_signature_algorithm` | no | 1.1. Algorithm the issuer signed the leaf certificate with (`sha256WithRSAEncryption`, `ecdsa-with-SHA256`). A certificate chain is quantum-safe only if this is. |
+| `certificate_issuer`, `certificate_not_before`, `certificate_not_after` | no | 1.1. Issuer name, and validity as RFC 3339 date-times. |
+| `host_key_algorithm` | no | 1.1. SSH: the server host key algorithm negotiated. |
+| `cipher` | no | 1.1. The negotiated TLS cipher suite or SSH cipher. |
 | `id` | no | The producer's own identifier, echoed in the output. |
 | `source` | yes | `{category, name?, version?}`; see below. |
 | `x-*` | no | Producer extensions, always allowed and ignored. |
@@ -70,8 +77,17 @@ it without the repository naming any product:
 | `manual` | Hand-entered or one-off `openssl s_client` style checks. |
 
 Within major version 1, new minor versions only add optional keys: a
-`1.1` record with a key this scanner doesn't know is accepted and the
+`1.2` record with a key this scanner doesn't know is accepted and the
 key ignored. A `2.x` file is rejected.
+
+Version 1.1 added the keys marked above and one `protocol` value, `none`.
+A record that declares `1.0` may use neither; a reader that only knows
+1.0 lists a `none` record under `observations.invalid` instead of
+misclassifying it. A `none` record joins like any other (a listener on
+the same TCP port), is counted under `observed: cleartext` in the rollup
+and has no `capable` or `configured` verdict, since there is no
+key exchange to judge. It is the record a cleartext endpoint leaves in
+the fleet view.
 
 ## How records are matched
 
@@ -130,10 +146,59 @@ joined, but a consumer should not treat it as current evidence.
 The rollup format is documented under
 [`--aggregate` observations join](json-output.md#--aggregate-observations-join).
 
+## Producing records: `--observe`
+
+`pqc-readiness --observe HOST:PORT[:PROTO]` (repeatable) is a reference
+producer. It connects to the endpoints you list and writes an envelope of
+1.1 records to stdout, or to `--output FILE`, then exits. `PROTO` is `tls`,
+`ssh` or `auto` (the default: a server that speaks first with `SSH-` is
+SSH, one that sends another banner is cleartext, anything else is tried as
+TLS). IPv6 addresses go in brackets: `[2001:db8::1]:443`.
+
+```bash
+pqc-readiness --observe web.example.com:443 --observe 192.0.2.10:22 \
+  --observe nas.example.com:8080 --output observations.json
+pqc-readiness --aggregate reports/ --observations observations.json
+```
+
+What it records:
+
+- **TLS** (`openssl s_client`): negotiated group, TLS version and cipher;
+  the leaf certificate's public-key algorithm, **signature algorithm**,
+  issuer, validity and SHA-256. It then connects once more with
+  `-groups X25519`, to learn whether a classical-only client is still
+  accepted: `offered_groups` lists what the endpoint accepted, and
+  `x-classical-client-accepted` says it directly. An endpoint that refuses
+  the classical-only client is the one a hybrid-or-nothing policy protects.
+- **SSH** (`ssh -vv`, every authentication method off): the negotiated key
+  exchange as `negotiated_group`, the host key algorithm and the cipher. No
+  key is offered, no login is attempted, and the user name sent is the
+  fixed string `pqc-probe`.
+- **Cleartext**: a TLS handshake that fails with `wrong version number`
+  or the like, or a banner sent on connect, gives `protocol: "none"`
+  with `x-evidence` saying why. In practice this is often the most
+  useful finding of a first run.
+
+Safety model. This is the one mode in which the scanner sends anything:
+it connects only to the endpoints you name, one at a time, with
+`--observe-delay SECONDS` between them (default 1) and
+`--observe-timeout SECONDS` per connection (default 10), at most 256 per
+run. It sends only the handshake: no credentials, no payload, no HTTP
+request. External commands run as fixed argument lists, never through a
+shell, with proxy variables removed. A target that cannot be probed is
+listed under the envelope's `x-failures` and on stderr, and the exit code
+is 1; the other targets still produce records. Only probe endpoints you
+are allowed to connect to.
+
+Needs `openssl` for TLS and `ssh` for SSH on `PATH`. Parsers are tested
+against captured OpenSSL 3.5 and 4.0 `s_client` output and OpenSSH 10.6
+`ssh -vv` output; output of other releases is handled from their
+documented format but not captured.
+
 ## Writing an adapter
 
-Keep adapters outside this repository: they convert one tool's output
-into records and nothing else. By category:
+Keep adapters for other tools outside this repository: they convert one
+tool's output into records and nothing else. By category:
 
 - **Active endpoint scanners:** emit one record per target and port, using
   the name you connected to as `fqdn`, the `server_name` you sent as

@@ -1295,7 +1295,7 @@ record format and the matching rules are in
 
 | Key | Type | Meaning |
 | --- | --- | --- |
-| `observation_schema_version` | string | Observation schema this scanner validates against (`1.0`). |
+| `observation_schema_version` | string | Observation schema this scanner validates against (`1.1`; 1.0 records are accepted). |
 | `file_format` | string | `envelope` (one JSON object) or `jsonl` (one record per line). |
 | `total` | int | Records read, valid or not. |
 | `valid` | int | Records that passed validation and were joined. |
@@ -1303,7 +1303,7 @@ record format and the matching rules are in
 | `max_age_days` | number | `--observations-max-age-days` in effect (default 7). |
 | `stale` | int | Matched records made more than `max_age_days` before or after their host's report. |
 | `by_status` | object | Record count per `status` (see `matches[]`). |
-| `by_observed_class` | object | Record count per observed class: `pure_pqc`, `hybrid`, `classical`, `unknown`. |
+| `by_observed_class` | object | Record count per observed class: `pure_pqc`, `hybrid`, `classical`, `cleartext` (a `protocol: none` record, schema 1.1), `unknown`. |
 | `states` | list[object] | One entry per combination seen on endpoints attributed to a host (`matched` or `no_service_scan`): `{capable, configured, observed, endpoints}`. `capable` and `configured` are `yes`, `no` or `unknown`; `observed` is the class. This is the input to the three-state verdict (#107). |
 | `by_gap_state` | list[object] | One entry per `{protocol, state, observed}` seen on attributed endpoints, with `endpoints`: the three-state view (#107). `state` is the endpoint's deployment-gap state (see [`pqc_deployment_gap`](#pqc_deployment_gap)); `observed` is the observed class. For example `state: deployed, observed: classical` is a capable, configured endpoint that a client still reached with classical key exchange. CSV rows: `observations_by_gap_state`. |
 | `per_host` | object | Keyed by `hostname`: `{endpoints, by_observed_class, capable_but_observed_classical, configured_but_observed_classical, stale}` over that host's attributed endpoints. |
@@ -1317,7 +1317,7 @@ record format and the matching rules are in
 | `id` | string \| null | The record's own `id`. |
 | `protocol` / `port` / `fqdn` / `ip` / `sni` | | Copied from the record. |
 | `observed_group` | string \| null | `negotiated_group` normalised: codepoints and spelling variants mapped to the IANA name (e.g. `0x11EC` → `X25519MLKEM768`); for IKEv2, initial and additional key exchanges joined with `+`. |
-| `observed_class` | string | `pure_pqc`, `hybrid`, `classical` or `unknown`. |
+| `observed_class` | string | `pure_pqc`, `hybrid`, `classical`, `cleartext` or `unknown`. |
 | `source_category` | string | The record's `source.category`. |
 | `status` | string | `matched` (host and listener found), `no_service_scan` (host found; its report has no `service_crypto_linkage`), `unmatched_listener` (host found; nothing reachable listening on that transport and port), `ambiguous` (more than one host fits; see `candidates`), `unmatched_host`. |
 | `match_basis` | string \| null | Key that identified the host: `fqdn`, `sni`, `ip`, `short-name`, `certificate`, or one of the first four with `+certificate` when the fingerprint broke a tie. |

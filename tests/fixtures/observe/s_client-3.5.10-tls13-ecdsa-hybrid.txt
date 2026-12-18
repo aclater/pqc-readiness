@@ -1,0 +1,49 @@
+Connecting to 127.0.0.1
+Can't use SSL_get_servername
+depth=0 CN=probe.example, O=Fixture
+verify error:num=18:self-signed certificate
+verify return:1
+depth=0 CN=probe.example, O=Fixture
+verify return:1
+CONNECTED(00000003)
+---
+Certificate chain
+ 0 s:CN=probe.example, O=Fixture
+   i:CN=probe.example, O=Fixture
+   a:PKEY: EC, (prime256v1); sigalg: ecdsa-with-SHA256
+   v:NotBefore: Dec 18 08:55:33 2026 GMT; NotAfter: Jan 17 08:55:33 2027 GMT
+---
+Server certificate
+-----BEGIN CERTIFICATE-----
+MIIBiTCCAS6gAwIBAgIUc60PaQ5kYPJ0m26qGEgkZkfIVHwwCgYIKoZIzj0EAwIw
+KjEWMBQGA1UEAwwNcHJvYmUuZXhhbXBsZTEQMA4GA1UECgwHRml4dHVyZTAeFw0y
+NjEyMTgwODU1MzNaFw0yNzAxMTcwODU1MzNaMCoxFjAUBgNVBAMMDXByb2JlLmV4
+YW1wbGUxEDAOBgNVBAoMB0ZpeHR1cmUwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNC
+AATRUukx5Bg1cAqTOMujCck4YHKrGR7osEgf9afjNOXiZJNq61SeS6tc4vaTHawW
+O4NSU0UXRc34U+7eKbdlQxeQozIwMDAdBgNVHQ4EFgQU0FcQkqHXzlVwVYRHHdvI
+YASVsawwDwYDVR0TAQH/BAUwAwEB/zAKBggqhkjOPQQDAgNJADBGAiEAzjxJSk7O
+EeQxyINvo776qH/y5zHdo5UdHh10XguDjL4CIQCtAWEPmn0aa1ibUb708Y9Of4vI
+kdHkk+LQtpJsnk1FkA==
+-----END CERTIFICATE-----
+subject=CN=probe.example, O=Fixture
+issuer=CN=probe.example, O=Fixture
+---
+No client certificate CA names sent
+Peer signing digest: SHA256
+Peer signature type: ecdsa_secp256r1_sha256
+Negotiated TLS1.3 group: X25519MLKEM768
+---
+SSL handshake has read 1857 bytes and written 1601 bytes
+Verification error: self-signed certificate
+---
+New, TLSv1.3, Cipher is TLS_AES_256_GCM_SHA384
+Protocol: TLSv1.3
+Server public key is 256 bit
+This TLS version forbids renegotiation.
+Compression: NONE
+Expansion: NONE
+No ALPN negotiated
+Early data was not sent
+Verify return code: 18 (self-signed certificate)
+---
+DONE
