@@ -208,7 +208,8 @@ def test_tls_record_has_group_certificate_and_classical_answer(no_sniff: None) -
     assert rec["source"]["category"] == "active-endpoint-scan"
     assert obs.validate_record(rec, "1.1") == []
     # SNI is sent for a DNS name.
-    assert "-servername" in run.calls[0] and "web.example.com" in run.calls[0]
+    argv = run.calls[0]
+    assert argv[argv.index("-servername") + 1] == "web.example.com"
 
 
 @pytest.mark.skipif(shutil.which("openssl") is None, reason="needs openssl on PATH")

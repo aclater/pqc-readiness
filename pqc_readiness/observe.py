@@ -60,7 +60,7 @@ _NOT_TLS = re.compile(
     re.IGNORECASE,
 )
 _TARGET = re.compile(
-    r"^(?P<host>\[[0-9A-Fa-f:.%a-zA-Z0-9]+\]|[^:\[\]\s]+):(?P<port>\d{1,5})"
+    r"^(?P<host>\[[^\]\s]+\]|[^:\[\]\s]+):(?P<port>\d{1,5})"
     r"(?::(?P<proto>tls|ssh|auto))?$"
 )
 
