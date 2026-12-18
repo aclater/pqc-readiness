@@ -1105,6 +1105,46 @@ def _render_text_crypto_libraries(r: _report.Report) -> list[str]:
     return L
 
 
+_OFFER_LABELS = {
+    "hybrid_first": "hybrid key share first",
+    "pure_pqc_first": "pure PQC key share first",
+    "hybrid_offered": "hybrid offered, not first",
+    "pure_pqc_offered": "pure PQC offered, not first",
+    "classical_only": "classical only",
+    "unknown": "no group list",
+    "no_client_hello": "no ClientHello received",
+}
+
+
+def _render_text_client_offers(r: _report.Report) -> list[str]:
+    """What outbound TLS clients offer (--probe-clients, #292)."""
+    co = r.client_tls_offers
+    if not co:
+        return []
+    L: list[str] = [C.wrap(C.BOLD, "Outbound TLS client offers (loopback probe)")]
+    if not co.get("available"):
+        L.append(f"   Not probed: {co.get('reason')}")
+        L.append("")
+        return L
+    for c in co.get("clients") or []:
+        if c.get("available") is False:
+            L.append(f"   {str(c['client']):<18} not found")
+            continue
+        verdict = str(c.get("verdict"))
+        label = _OFFER_LABELS.get(verdict, verdict)
+        line = f"   {str(c['client']):<18} {label}"
+        shares = c.get("key_shares") or []
+        if shares:
+            line += f" (key shares: {', '.join(shares)})"
+        L.append(C.wrap(C.YELLOW, line) if verdict == "classical_only" else line)
+    if co.get("not_installed"):
+        L.append(C.wrap(C.DIM, f"   Not installed: {', '.join(co['not_installed'])}"))
+    for e in co.get("errors") or []:
+        L.append(C.wrap(C.YELLOW, f"   {e}"))
+    L.append("")
+    return L
+
+
 def _render_text_processes(r: _report.Report) -> list[str]:
     """Processes -> crypto library (--scan-processes, #155).  Lists the
     groups that cannot do PQC first; capable groups are summarised."""
@@ -1290,6 +1330,7 @@ def render_text(r: _report.Report) -> str:
     L.extend(_render_text_ssh_trust(r))
     L.extend(_render_text_crypto_libraries(r))
     L.extend(_render_text_processes(r))
+    L.extend(_render_text_client_offers(r))
     L.extend(_render_text_boot_chain(r))
     L.extend(_render_text_kerberos(r))
     L.extend(_render_text_tunnels(r))
