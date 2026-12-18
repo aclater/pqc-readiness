@@ -119,6 +119,7 @@ always runs; the `--scan-*` flags add deeper inventories.
 | Service TLS settings | Each server daemon's own TLS groups and protocol range (nginx, Apache, HAProxy, stunnel, Squid, Postfix, Dovecot, PostgreSQL, MariaDB/MySQL, Redis/Valkey, OpenLDAP, 389 DS, Tomcat), which override the system policy | `--scan-service-configs` (implied by `--scan-services`) |
 | Certificates and keys | Trust store and service certificates by algorithm OID, private keys (metadata only), Java keystores | `--scan-trust-store`, `--scan-crypto-material` |
 | Packages and signing keys | Installed packages with bundled crypto (rpm, dpkg, apk, opkg and pacman, read directly, including OpenWrt and Yocto images); package-manager signing keys | `--scan-packages`, `--scan-signing-keys` |
+| SSH trust anchors | User CA, host certificates, revoked keys, key types in `authorized_keys` / `known_hosts` (counts only, public files only); a classical CA is flagged | `--scan-ssh-trust` |
 | Boot chain | Secure Boot certificates, kernel module signing, IMA/EVM, TPM | `--scan-boot-chain` |
 | Kerberos, VPN, DNSSEC | Kerberos encryption types and PKINIT; WireGuard pre-shared keys and OpenVPN groups; DNSSEC signing algorithms | `--scan-kerberos`, `--scan-tunnels`, `--scan-dnssec` |
 | Performance | ML-KEM, ML-DSA, SLH-DSA and classical throughput; loopback TLS 1.3 handshakes | `--bench`, `--bench-tls` |
@@ -153,7 +154,7 @@ full description of each; `pqc-readiness --help` prints them too.
 
 | Purpose | Flags |
 | --- | --- |
-| Deeper scans | `--scan-packages`, `--scan-trust-store` (`--trust-store-max-certs N`), `--scan-crypto-material` (`--crypto-material-path PATH`, `--crypto-material-max-files N`), `--scan-signing-keys`, `--scan-services`, `--scan-service-configs`, `--scan-processes`, `--scan-crypto-libraries`, `--scan-boot-chain`, `--scan-kerberos`, `--scan-tunnels`, `--scan-dnssec` |
+| Deeper scans | `--scan-packages`, `--scan-trust-store` (`--trust-store-max-certs N`), `--scan-crypto-material` (`--crypto-material-path PATH`, `--crypto-material-max-files N`), `--scan-signing-keys`, `--scan-ssh-trust`, `--scan-services`, `--scan-service-configs`, `--scan-processes`, `--scan-crypto-libraries`, `--scan-boot-chain`, `--scan-kerberos`, `--scan-tunnels`, `--scan-dnssec` |
 | Benchmarks | `--bench`, `--bench-tls`, `--threads N`, `--seconds N` |
 | What to scan | `--host-mount PATH` (a live host mounted into a container), `--root PATH` (an offline image or rootfs), `--host-name NAME` (the name to report, e.g. for an offline tree) |
 | Output format | `--json`, `--markdown`, `--cbom`, `--spdx`, `--sbom`, `--sarif`, `--ndjson`, `--prometheus`, `--ansible` |

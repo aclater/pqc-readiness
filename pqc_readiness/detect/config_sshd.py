@@ -63,6 +63,15 @@ DEFAULT_HOST_KEYS = (
 )
 _MAX_INCLUDE_DEPTH = 16
 _KEYWORDS = ("kexalgorithms", "hostkeyalgorithms", "pubkeyacceptedalgorithms")
+# Directives that name files of public trust material (--scan-ssh-trust,
+# #294); every occurrence is kept, in file order.
+TRUST_KEYWORDS = (
+    "trustedusercakeys",
+    "hostcertificate",
+    "revokedkeys",
+    "authorizedkeysfile",
+    "authorizedprincipalsfile",
+)
 
 
 def _read_host_file(path: str) -> str | None:
@@ -122,6 +131,7 @@ def parse_sshd_config(
     sshd uses, since the first obtained value wins: ``kex_uncertain``."""
     values: dict[str, str] = {}
     host_keys: list[str] = []
+    trust: dict[str, list[str]] = {}
     files: list[str] = []
     unreadable: list[dict[str, str]] = []
     kex_uncertain = False
@@ -173,12 +183,15 @@ def parse_sshd_config(
                 host_keys.append(value)
             elif key in _KEYWORDS and key not in values and value:
                 values[key] = value
+            elif key in TRUST_KEYWORDS and value:
+                trust.setdefault(key, []).append(value)
         return True
 
     walk(main_path, 0)
     return {
         "values": values,
         "host_keys": host_keys,
+        "trust": trust,
         "files": files,
         "unreadable": unreadable,
         "kex_uncertain": kex_uncertain,

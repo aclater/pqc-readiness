@@ -42,6 +42,7 @@ from ..detect import protocols_kerberos as _kerberos
 from ..detect import protocols_tunnels as _tunnels
 from ..detect import config_services as _config_services
 from ..detect import protocols_signing as _signing
+from ..detect import ssh_trust as _ssh_trust
 
 log = logging.getLogger("pqc-readiness")
 
@@ -298,6 +299,12 @@ def collect_offline_report(args: argparse.Namespace) -> _report.Report:
         signing_keys = _platform.guarded_scan(
             "signing keys", _signing.scan_signing_keys, os_release
         )
+    ssh_info = offline_ssh(os_release)
+    ssh_trust: dict[str, Any] = {}
+    if getattr(args, "scan_ssh_trust", False):
+        ssh_trust = _platform.guarded_scan(
+            "ssh trust", _ssh_trust.scan_ssh_trust, ssh_info
+        )
     # Library probes read files and package databases only, so they work
     # on a tree; the flag was accepted but silently ignored before (#193).
     crypto_libraries: dict[str, Any] = {}
@@ -343,7 +350,7 @@ def collect_offline_report(args: argparse.Namespace) -> _report.Report:
         fips=dict(host_state),
         openssl=openssl,
         tpm_pqc=dict(host_state),
-        ssh_pqc=offline_ssh(os_release),
+        ssh_pqc=ssh_info,
         ipsec_pqc=offline_ipsec(os_release),
         nss=offline_nss()
         if family in ("rhel", "suse")
@@ -364,6 +371,7 @@ def collect_offline_report(args: argparse.Namespace) -> _report.Report:
         process_crypto_linkage=dict(host_state),
         packages=packages,
         signing_keys=signing_keys,
+        ssh_trust=ssh_trust,
         crypto_libraries=crypto_libraries,
         kerberos=kerberos,
         tunnels=tunnels,

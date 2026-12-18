@@ -170,6 +170,7 @@ from .detect.protocols_libraries import (  # noqa: F401
     LIBRARY_SPECS,
     scan_crypto_libraries,
 )
+from .detect.ssh_trust import scan_ssh_trust  # noqa: F401
 from .detect.protocols_signing import (  # noqa: F401
     parse_key_blob,
     parse_spki_pem,

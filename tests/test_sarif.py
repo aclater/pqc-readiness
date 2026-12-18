@@ -306,6 +306,25 @@ def _full_trigger_report() -> pr.Report:
                 "deprecated_signing": ["RSASHA1"],
             },
         },
+        ssh_trust={
+            "available": True,
+            "user_ca": {
+                "files": [
+                    {
+                        "path": "/etc/ssh/ca.pub",
+                        "readable": True,
+                        "keys": [{"type": "ssh-ed25519", "pqc": False}],
+                    }
+                ]
+            },
+            "users": {"authorized_keys": {"keys": 3}},
+            "summary": {
+                "user_ca_all_classical": True,
+                "authorized_keys_all_classical": True,
+                "legacy_keys": 1,
+                "openssh_can_sign_pqc": True,
+            },
+        },
         # nginx pins a classical group list (#216, pqc-021).
         service_tls_config={
             "available": True,

@@ -49,6 +49,7 @@ critical.
 | `pqc-013-crypto-library-without-pqc` | 4.0 | medium |
 | `pqc-017-bundled-crypto-without-pqc` | 4.0 | medium |
 | `pqc-004-classical-only-trust-store` | 3.1 | low |
+| `pqc-035-classical-ssh-trust-anchors` | 3.1 | low |
 | `pqc-009-classical-package-signing-keys` | 3.1 | low |
 | `pqc-014-crypto-library-pre-standard-mlkem` | 3.1 | low |
 | `pqc-030-classical-boot-chain` | 3.1 | low |
