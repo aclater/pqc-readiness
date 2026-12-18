@@ -6,6 +6,7 @@
     "benchmark": null,
     "benchmark_tls_handshake": null,
     "boot_chain": {},
+    "client_tls_offers": {},
     "cnsa_2_0": {
       "hash_compliant": false,
       "hash_hw_accelerated": false,

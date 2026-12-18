@@ -79,6 +79,9 @@ class Report:
     # clients) -> the crypto library / Go runtime it maps, grouped by
     # executable and library version.  {} when not requested.
     process_crypto_linkage: dict[str, Any] = field(default_factory=dict)
+    # What the host's outbound TLS clients offer in their ClientHello, from a
+    # loopback probe (--probe-clients, #292); {} when not requested.
+    client_tls_offers: dict[str, Any] = field(default_factory=dict)
     # Per-detection `unavailable_in_container` flags for host-fs-dependent
     # probes (PCI accel, kernel crypto, ktls, FIPS, TPM, kernel info, OS
     # release, PKCS#11 modules).  Populated only when the report was
