@@ -983,7 +983,9 @@ def _capable_not_configured_finding(r: _report.Report) -> Finding | None:
     if not protocols and not services and not clients:
         return None
     # Only TLS / SSH protocol gaps: pqc-008 / pqc-010 already report them.
-    restates_only = not services and not clients and set(protocols) <= {"tls", "ssh"}
+    restates_only = (
+        not services and not clients and set(protocols) <= {"tls", "ssh", "ssh_auth"}
+    )
     parts = []
     if protocols:
         parts.append("protocols: " + ", ".join(protocols))

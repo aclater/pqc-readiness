@@ -262,6 +262,31 @@ SSH_PQC_KEX: dict[str, dict[str, object]] = {
 }
 
 
+# SSH public-key and signature type names (`ssh -Q key` / `ssh -Q sig`).
+# OpenSSH-specific: the name is not in the IANA SSH public-key algorithm
+# registry, so a peer needs the same OpenSSH feature to use it.
+SSH_PQC_SIG: dict[str, dict[str, object]] = {
+    "ssh-mldsa44-ed25519": {
+        "pqc": "ML-DSA-44",
+        "classical": "Ed25519",
+        "reference": "FIPS 204",
+        "cnsa_2_0": False,
+    },
+    "ssh-mldsa44-ed25519-cert": {
+        "pqc": "ML-DSA-44",
+        "classical": "Ed25519",
+        "reference": "FIPS 204",
+        "cnsa_2_0": False,
+        "certificate": True,
+    },
+}
+
+SSH_SIG_INTEROP_NOTE = (
+    "interoperability: other peers must run the same OpenSSH release "
+    "(the type name is OpenSSH-specific, not a registered standard)"
+)
+
+
 def standard_ref(key: str) -> dict[str, str]:
     """`{reference, status, url}` for a STANDARDS key, for embedding next
     to a name in report output."""
@@ -322,6 +347,27 @@ def openssl_cli_probed(openssl: dict[str, Any]) -> bool:
     return bool((openssl.get("cli_probe") or {}).get("available", True))
 
 
+def ssh_sig_references(names: list[str]) -> dict[str, dict[str, object]]:
+    """Registry facts for every known PQC SSH key / signature type in
+    `names`, with the interoperability caveat."""
+    out: dict[str, dict[str, object]] = {}
+    for name in names:
+        k = SSH_PQC_SIG.get(name)
+        if k is None:
+            continue
+        entry: dict[str, object] = {
+            "pqc": k["pqc"],
+            "classical": k["classical"],
+            "cnsa_2_0": k["cnsa_2_0"],
+            "interoperability": SSH_SIG_INTEROP_NOTE,
+            **standard_ref(str(k["reference"])),
+        }
+        if k.get("certificate"):
+            entry["certificate"] = True
+        out[name] = entry
+    return out
+
+
 def annotate_key_exchange(openssl: dict[str, Any], ssh: dict[str, Any]) -> None:
     """Attach registry references next to the classified PQC groups:
     `openssl.tls_group_references` and `ssh_pqc.kex_references`.  Sibling
@@ -337,3 +383,9 @@ def annotate_key_exchange(openssl: dict[str, Any], ssh: dict[str, Any]) -> None:
         ssh["kex_references"] = ssh_kex_references(
             [*(kex.get("pure_pqc") or []), *(kex.get("hybrid") or [])]
         )
+        if ssh.get("key_types") is not None or ssh.get("sig_types") is not None:
+            names: list[str] = []
+            for field in ("key_groups", "sig_groups"):
+                g = ssh.get(field) or {}
+                names += [*(g.get("pure_pqc") or []), *(g.get("hybrid") or [])]
+            ssh["sig_references"] = ssh_sig_references(sorted(set(names)))

@@ -429,6 +429,17 @@
           "state": "unknown",
           "verified": true
         },
+        "ssh_auth": {
+          "capable": null,
+          "configured": false,
+          "evidence": {
+            "capable": [],
+            "configured": [
+              "sshd.host_keys_pqc"
+            ]
+          },
+          "state": "unknown"
+        },
         "tls": {
           "capable": null,
           "configured": null,

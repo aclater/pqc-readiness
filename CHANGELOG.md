@@ -22,6 +22,8 @@ changes it.
 
 ## Unreleased
 
+- SSH authentication gets its own row in `pqc_deployment_gap` (`protocols.ssh_auth`, #297): capable when `ssh -Q key` / `sig` list a PQC type, configured when sshd has a PQC host key that `HostKeyAlgorithms` does not exclude. It is judged apart from the key-exchange verdict. `ssh_pqc.sig_references` names each known PQC type with its standard and the note that other peers must run the same OpenSSH release. The text report shows an `SSH-AUTH` line.
+
 ## 2.5.0 - 2026-12-16: less secret material read and weaker evidence marked, schema 1.9
 
 Version **2.5.0**. Fields were added throughout, so the schema goes to
