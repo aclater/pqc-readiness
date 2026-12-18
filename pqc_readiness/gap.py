@@ -48,7 +48,7 @@ STATES: tuple[str, ...] = (
     "unknown",
     "not_present",
 )
-PROTOCOLS: tuple[str, ...] = ("tls", "ssh", "ipsec")
+PROTOCOLS: tuple[str, ...] = ("tls", "ssh", "ssh_auth", "ipsec")
 
 # TCP ports that speak TLS (IANA registry): a listener on one is TLS
 # evidence beyond the mapped library.
@@ -167,6 +167,31 @@ def ssh_configured(report: Mapping[str, Any]) -> tuple[bool | None, list[str]]:
     if v is not None:
         return v, ["crypto_policy.pqc_enabled.ssh_key_exchange_server"]
     return None, []
+
+
+def ssh_auth_capable(report: Mapping[str, Any]) -> tuple[bool | None, list[str]]:
+    """Whether the installed OpenSSH can use a PQC key or signature type
+    (`ssh -Q key` / `sig`, #297).  Kept apart from the key-exchange
+    verdict: a build can do ML-KEM and not ML-DSA, or the reverse."""
+    v = _bool((report.get("ssh_pqc") or {}).get("openssh_supports_pqc_signatures"))
+    if v is not None:
+        return v, ["ssh_pqc.openssh_supports_pqc_signatures"]
+    return None, []
+
+
+def ssh_auth_configured(report: Mapping[str, Any]) -> tuple[bool | None, list[str]]:
+    """Whether sshd can authenticate with a PQC type: one of its host keys
+    is of a PQC type, and the effective HostKeyAlgorithms list, when set,
+    does not rule it out.  The user-key side (`pubkey_accepted_algorithms`)
+    is reported by sshd but not part of this judgement: the scanner does
+    not look at users' keys."""
+    sshd = report.get("sshd") or {}
+    keys = sshd.get("host_keys_pqc")
+    if not isinstance(keys, bool):
+        return None, []
+    if keys and sshd.get("pqc_host_key_algorithm_offered") is False:
+        return False, ["sshd.host_keys_pqc", "sshd.pqc_host_key_algorithm_offered"]
+    return keys, ["sshd.host_keys_pqc"]
 
 
 def ike_capable(report: Mapping[str, Any]) -> tuple[bool | None, list[str]]:
@@ -318,6 +343,23 @@ def _ssh(report: Mapping[str, Any]) -> dict[str, Any]:
     return _verdict(
         cap, conf, cap_from, conf_from, note=note, present=present, basis=basis
     )
+
+
+def _ssh_auth(report: Mapping[str, Any]) -> dict[str, Any]:
+    """SSH authentication signatures (#297), separate from the key-exchange
+    verdict in `_ssh`."""
+    present = bool(
+        (report.get("sshd") or {}).get("available")
+        or (report.get("ssh_pqc") or {}).get("available")
+    )
+    cap, cap_from = ssh_auth_capable(report)
+    conf, conf_from = ssh_auth_configured(report)
+    note = None
+    if cap is True and conf is False:
+        note = "OpenSSH can sign with a PQC type; no PQC host key is in use"
+    elif cap is True:
+        note = "other peers must run the same OpenSSH release"
+    return _verdict(cap, conf, cap_from, conf_from, note=note, present=present)
 
 
 def _ipsec(report: Mapping[str, Any]) -> dict[str, Any]:
@@ -587,7 +629,12 @@ def _clients(
 
 def compute_gap(report: Mapping[str, Any]) -> dict[str, Any]:
     """The `pqc_deployment_gap` object for one report (dict form)."""
-    protocols = {"tls": _tls(report), "ssh": _ssh(report), "ipsec": _ipsec(report)}
+    protocols = {
+        "tls": _tls(report),
+        "ssh": _ssh(report),
+        "ssh_auth": _ssh_auth(report),
+        "ipsec": _ipsec(report),
+    }
     # `deployed` plus pqc_required is the enforced end state: no client
     # without PQC support is accepted (#296).
     required = (report.get("sshd") or {}).get("pqc_required")

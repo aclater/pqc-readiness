@@ -969,10 +969,13 @@ def _render_text_deployment_gap(r: _report.Report) -> list[str]:
     if not protocols:
         return []
     L: list[str] = [C.wrap(C.BOLD, "PQC deployment gap (capable vs configured)")]
-    for name in ("tls", "ssh", "ipsec"):
+    for name in ("tls", "ssh", "ssh_auth", "ipsec"):
         v = protocols.get(name) or {}
+        if name == "ssh_auth" and not v:
+            continue
         state = str(v.get("state", "unknown"))
-        line = f"   {name.upper():<6} {_GAP_LABELS.get(state, state)}"
+        label = "SSH-AUTH" if name == "ssh_auth" else name.upper()
+        line = f"   {label:<8} {_GAP_LABELS.get(state, state)}"
         if v.get("note"):
             line += f"  ({v['note']})"
         L.append(line)

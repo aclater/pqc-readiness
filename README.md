@@ -113,7 +113,7 @@ always runs; the `--scan-*` flags add deeper inventories.
 | CPU and accelerators | AVX-512 / ARMv8 / s390x CPACF support for PQC; HSMs, TPMs (including TPM 2.0 v1.85 PQC), DPUs, QAT, Crypto Express, PKCS#11 modules | always |
 | OpenSSL, OpenSSH, NSS, IPsec | PQC algorithms and TLS groups, SSH key exchanges, IKEv2 proposals; in a container, the host's OpenSSL and OpenSSH versions from their packages and binaries | always |
 | Configuration | System crypto policy, `openssl.cnf` defaults, effective `sshd` configuration (parsed from the tree and its binaries in offline scans), FIPS mode and its algorithm fence, CNSA 2.0 compliance; unreadable files are reported as unreadable, not missing | always |
-| Deployment gap | Per-protocol and per-service verdict: deployed, capable but not configured, not capable | always |
+| Deployment gap | Per-protocol (TLS, SSH key exchange, SSH authentication signatures, IPsec) and per-service verdict: deployed, capable but not configured, not capable | always |
 | Crypto libraries | GnuTLS, libgcrypt, libssh, wolfSSL, AWS-LC, Mbed TLS, JDKs and Go toolchains; versions from the library itself in images with no package database | `--scan-crypto-libraries` |
 | Services and processes | Which crypto library each listening service and running process actually uses, including master/worker daemons such as Postfix; containers named by pod and namespace | `--scan-services`, `--scan-processes` |
 | Service TLS settings | Each server daemon's own TLS groups and protocol range (nginx, Apache, HAProxy, stunnel, Squid, Postfix, Dovecot, PostgreSQL, MariaDB/MySQL, Redis/Valkey, OpenLDAP, 389 DS, Tomcat), which override the system policy | `--scan-service-configs` (implied by `--scan-services`) |
