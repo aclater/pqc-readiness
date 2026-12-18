@@ -21,6 +21,7 @@ SCHEMA = (
     / "schemas"
     / ("endpoint-observation-1.0.schema.json")
 )
+SCHEMA_11 = SCHEMA.with_name("endpoint-observation-1.1.schema.json")
 REPORT_TIME = "2026-10-13T12:00:00+00:00"
 
 
@@ -754,3 +755,82 @@ def test_jsonl_crlf_line_endings_still_load(tmp_path: Path) -> None:
     loaded = obs.load_observations(f)
     assert len(loaded.records) == 2
     assert loaded.invalid == []
+
+
+# ---------------------------------------------------------------------------
+# Schema 1.1: the `none` protocol and the certificate / SSH keys (#293)
+# ---------------------------------------------------------------------------
+
+V11 = _record(observation_schema_version="1.1", fqdn="h.example")
+NEW_KEYS = {
+    "certificate_public_key_algorithm": "rsaEncryption",
+    "certificate_signature_algorithm": "sha256WithRSAEncryption",
+    "certificate_issuer": "CN=Example CA",
+    "certificate_not_before": "2026-01-01T00:00:00Z",
+    "certificate_not_after": "2027-01-01T00:00:00Z",
+    "host_key_algorithm": "ssh-ed25519",
+    "cipher": "TLS_AES_256_GCM_SHA384",
+}
+
+
+def test_11_keys_and_none_protocol_are_valid_in_a_11_record() -> None:
+    assert obs.validate_record({**V11, **NEW_KEYS}) == []
+    assert obs.validate_record({**V11, "protocol": "none", "port": 8080}) == []
+
+
+def test_11_additions_are_rejected_in_a_10_record() -> None:
+    problems = obs.validate_record({**VALID, "cipher": "x"})
+    assert any("unknown keys: cipher" in p for p in problems)
+    problems = obs.validate_record({**VALID, "protocol": "none"})
+    assert any("protocol must be one of" in p for p in problems)
+
+
+def test_11_key_types_are_checked() -> None:
+    assert obs.validate_record({**V11, "cipher": ""})
+    assert obs.validate_record({**V11, "certificate_not_after": "2027-01-01"})
+
+
+def test_none_protocol_is_cleartext_and_tcp() -> None:
+    assert obs.PROTOCOL_TRANSPORT["none"] == "tcp"
+    assert obs.classify_observed({"protocol": "none"}) == (None, "cleartext")
+    assert obs.validate_record({**V11, "protocol": "none", "transport": "udp"})
+
+
+def test_cleartext_observation_joins_a_listener_and_is_counted(
+    tmp_path: Path,
+) -> None:
+    rec = _record(
+        observation_schema_version="1.1",
+        fqdn="a.example",
+        protocol="none",
+        port=8443,
+    )
+    out = _run(tmp_path, [_report("a.example", [_listener(8443)])], [rec])
+    assert out["by_observed_class"] == {"cleartext": 1}
+    m = out["matches"][0]
+    assert m["status"] == "matched" and m["observed_class"] == "cleartext"
+    assert m["capable"] is None and m["state"] == "unknown"
+    assert out["by_gap_state"] == [
+        {
+            "protocol": "none",
+            "state": "unknown",
+            "observed": "cleartext",
+            "endpoints": 1,
+        }
+    ]
+
+
+SCHEMA_11_CASES = [V11, {**V11, **NEW_KEYS}, {**V11, "protocol": "none"}] + [
+    {**V11, "colour": "red"},
+    {**V11, "cipher": ""},
+    {**V11, "protocol": "smtp"},
+]
+
+
+@pytest.mark.parametrize("rec", SCHEMA_11_CASES)
+def test_python_validator_agrees_with_the_11_schema(rec: dict[str, Any]) -> None:
+    jsonschema = pytest.importorskip("jsonschema")
+    if not SCHEMA_11.exists():
+        pytest.skip("docs/ not present in this image")
+    validator = jsonschema.Draft202012Validator(json.loads(SCHEMA_11.read_text()))
+    assert validator.is_valid(rec) == (obs.validate_record(rec) == [])

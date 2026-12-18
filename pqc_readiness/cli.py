@@ -18,6 +18,7 @@ from typing import Any
 
 from . import _platform as _platform
 from . import aggregate as _aggregate
+from . import observe as _observe
 from . import observations as _observations
 from . import algorithms as _algorithms
 from . import bench as _bench
@@ -516,6 +517,24 @@ def main(argv: list[str] | None = None) -> int:
 
     for warning in ansible_ignored_flag_warnings(args):
         print(f"warning: {warning}", file=sys.stderr)
+
+    # --observe is a top-level alternate mode too: it probes the endpoints
+    # it is given and exits, without scanning this host (#293).
+    if args.observe:
+        try:
+            envelope, code = _observe.observe(
+                args.observe, args.observe_timeout, args.observe_delay
+            )
+        except ValueError as e:
+            print(f"--observe: {e}", file=sys.stderr)
+            return 2
+        for failure in envelope.get("x-failures") or []:
+            print(
+                f"--observe: {failure['target']}: {failure['reason']}",
+                file=sys.stderr,
+            )
+        body = json.dumps(envelope, indent=2)
+        return code if emit(body) else EXIT_OUTPUT_WRITE_FAILED
 
     # --aggregate is a top-level alternate mode; bail before per-host probing.
     if args.observations and not args.aggregate:

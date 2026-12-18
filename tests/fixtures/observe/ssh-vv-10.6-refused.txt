@@ -1,0 +1,7 @@
+debug1: OpenSSH_10.6p1, OpenSSL 4.0.3 29 Sep 2026
+debug1: Reading configuration data /dev/null
+debug2: resolve_canonicalize: hostname 127.0.0.1 is address
+debug1: Connecting to 127.0.0.1 [127.0.0.1] port 14999.
+debug2: fd 3 setting O_NONBLOCK
+debug1: connect to address 127.0.0.1 port 14999: Connection refused
+ssh: connect to host 127.0.0.1 port 14999: Connection refused

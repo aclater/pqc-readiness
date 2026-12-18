@@ -82,6 +82,9 @@ Every other probe reads public data (certificates, package databases,
 | `--aggregate-format {json,csv}` | Output format for `--aggregate` (default `json`). |
 | `--observations FILE` | With `--aggregate`: join endpoint-observation records (what a network-side tool saw an endpoint negotiate) to the hosts and listening services in the reports. Format and matching rules: [endpoint-observations.md](endpoint-observations.md). |
 | `--observations-max-age-days DAYS` | Flag an observation as stale when it was made more than `DAYS` before or after its host's report (default 7). |
+| `--observe HOST:PORT[:PROTO]` | **Connects to the listed endpoint** (the scanner otherwise sends nothing) and writes endpoint-observation records (schema 1.1) for `--aggregate --observations`: for TLS the negotiated group, version, cipher, the leaf certificate's public-key and signature algorithm, issuer, validity and SHA-256, and whether a classical-only client is still accepted; for SSH the negotiated key exchange, host key algorithm and cipher (no key offered, no login attempted); `protocol: none` for a service that answers in clear text. `PROTO` is `tls`, `ssh` or `auto` (default). Repeatable (at most 256), probed one at a time. Exits when done; exit 1 when a target could not be probed. See [endpoint observations](endpoint-observations.md#producing-records---observe). |
+| `--observe-timeout SECONDS` | Time limit per connection for `--observe` (default 10). |
+| `--observe-delay SECONDS` | Pause between endpoints for `--observe` (default 1). |
 
 ## Misc
 

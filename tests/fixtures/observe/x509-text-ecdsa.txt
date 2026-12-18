@@ -1,0 +1,32 @@
+Certificate:
+    Data:
+        Version: 3 (0x2)
+        Serial Number:
+            73:ad:0f:69:0e:64:60:f2:74:9b:6e:aa:18:48:24:66:47:c8:54:7c
+        Signature Algorithm: ecdsa-with-SHA256
+        Issuer: O=Fixture,CN=probe.example
+        Validity
+            Not Before: Dec 18 08:55:33 2026 GMT
+            Not After : Jan 17 08:55:33 2027 GMT
+        Subject: O=Fixture,CN=probe.example
+        Subject Public Key Info:
+            Public Key Algorithm: id-ecPublicKey
+                Public-Key: (256 bit field, 128 bit security level)
+                pub:
+                    04:d1:52:e9:31:e4:18:35:70:0a:93:38:cb:a3:09:c9:
+                    38:60:72:ab:19:1e:e8:b0:48:1f:f5:a7:e3:34:e5:e2:
+                    64:93:6a:eb:54:9e:4b:ab:5c:e2:f6:93:1d:ac:16:3b:
+                    83:52:53:45:17:45:cd:f8:53:ee:de:29:b7:65:43:17:
+                    90
+                ASN1 OID: prime256v1
+                NIST CURVE: P-256
+        X509v3 extensions:
+            X509v3 Subject Key Identifier: 
+                D0:57:10:92:A1:D7:CE:55:70:55:84:47:1D:DB:C8:60:04:95:B1:AC
+            X509v3 Basic Constraints: critical
+                CA:TRUE
+    Signature Algorithm: ecdsa-with-SHA256
+    Signature Value:
+        30:46:02:21:00:ce:3c:49:4a:4e:ce:11:e4:31:c8:83:6f:a3:be:fa:a8:7f:f2:e7:
+        31:dd:a3:95:1d:1e:1d:74:5e:0b:83:8c:be:02:21:00:ad:01:61:0f:9a:7d:1a:6b:
+        58:9b:51:be:f4:f1:8f:4e:7f:8b:c8:91:d1:e4:93:e2:d0:b6:92:6c:9e:4d:45:90
