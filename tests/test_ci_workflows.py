@@ -195,3 +195,19 @@ def test_tier2_weekly_asserts_stock_suse_guidance() -> None:
     assert "continue-on-error: true" in job
     assert "sudo zypper -n in python311" in job
     assert "./pqc-readiness" in job
+
+
+def test_ai_review_comments_cannot_cancel_push_review() -> None:
+    """A plain PR comment must not cancel the in-flight review of a push (#277).
+
+    GitHub evaluates workflow-level concurrency before any job `if:`, so a
+    comment run that is later skipped still cancels a run in its group.  The
+    group must therefore include the event name, and only "/command"
+    comments may start a job.
+    """
+    text = _read_workflow("pr-agent.yml")
+    group = next(
+        line for line in text.splitlines() if line.strip().startswith("group:")
+    )
+    assert "github.event_name" in group
+    assert "startsWith(github.event.comment.body, '/')" in text
