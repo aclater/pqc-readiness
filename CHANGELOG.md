@@ -13,6 +13,7 @@ changes it.
 
 | Version | Date | JSON schema |
 | --- | --- | --- |
+| [2.6.0](#260---2026-12-18-endpoint-and-client-probes-ssh-trust-and-authentication-schema-110) | 2026-12-18 | 1.10 |
 | [2.5.0](#250---2026-12-16-less-secret-material-read-and-weaker-evidence-marked-schema-19) | 2026-12-16 | 1.9 |
 | [2.4.0](#240---2026-10-15-ipsec-facts-from-the-host-schema-18) | 2026-10-15 | 1.8 |
 | [2.3.0](#230---2026-10-14-host-accurate-results-embedded-systems-and-joinable-outputs-schema-17) | 2026-10-14 | 1.7 |
@@ -21,6 +22,16 @@ changes it.
 | [Before 2.1.0](#before-210---2026-10-13-accuracy-fixes-faster-scans-schema-14) | 2026-10-13 | 1.4 |
 
 ## Unreleased
+
+## 2.6.0 - 2026-12-18: endpoint and client probes, SSH trust and authentication, schema 1.10
+
+Version **2.6.0**. Fields were added (`ssh_trust`, `client_tls_offers`, the
+SSH authentication row and `observed` on client items), so the schema goes
+to **1.10** (additive only). The fleet aggregator only merges reports with
+the same `schema_version`, so re-scan before mixing 1.9 and 1.10 reports.
+The endpoint-observation schema is now 1.1 (1.0 records stay valid).
+
+### Changes
 
 - `--probe-clients` (#292): runs each installed outbound TLS client once against a throw-away listener on `127.0.0.1` and reads its ClientHello, so the report says what the client offered, not what its library could. `client_tls_offers` lists supported groups, key shares sent and signature algorithms with a verdict (`hybrid_first`, `hybrid_offered`, `classical_only`); `--probe-client CMD` adds any other command. The matching outbound-client rows of `pqc_deployment_gap` take their state from the observation. Opt-in because it runs the clients; nothing leaves the host.
 - `--scan-ssh-trust` (#294): inventories SSH trust anchors from public files. Reports the key behind `TrustedUserCAKeys`, `HostCertificate` files (kind, validity, CA key and signature algorithm), `RevokedKeys`, and counts per key type in `authorized_keys` and `known_hosts` (`ssh_trust` in JSON). Private keys are never opened and no key material, comments, host names or user names are reported. New SARIF rule `pqc-035-classical-ssh-trust-anchors` for a classical user CA or classical-only `authorized_keys`; `Match` blocks are not evaluated.

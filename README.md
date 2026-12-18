@@ -59,18 +59,17 @@ ships a hybrid ML-DSA-87+Ed448 key.
 
 ## Latest release
 
-**v2.5.0** (2026-12-16, JSON schema 1.9):
+**v2.6.0** (2026-12-18, JSON schema 1.10):
 
-- **less secret material read**: private-key files are no longer hashed
-  (`private_keys[].sha256` is now always `null`) and keytab keys are never
-  read; a table lists which flag opens which secret-bearing file;
-- **weak evidence is marked**: unreadable `sshd_config`, unused IPsec and
-  UDP listeners no longer read as deployed or capable-but-not-configured;
-- **SSH**: `pqc_required` (only hybrid methods accepted) and PQC signature
-  types; TPM "unknown" instead of "no"; hybrid TLS advice with
-  interoperability caveats.
+- **endpoint probe**: `--observe HOST:PORT` connects to endpoints you list
+  and writes observation records (TLS group and certificate algorithms, SSH
+  key exchange, cleartext detection) for `--aggregate --observations`;
+- **client probe**: `--probe-clients` reads what installed TLS clients
+  actually offer on loopback, and feeds the deployment gap;
+- **SSH**: a trust-anchor inventory (`--scan-ssh-trust`, public files and
+  counts only) and an SSH authentication row in the deployment gap.
 
-**Upgrading:** schema 1.9 reports don't merge with 1.8 ones, so re-scan.
+**Upgrading:** schema 1.10 reports don't merge with 1.9 ones, so re-scan.
 Full release notes: [CHANGELOG.md](CHANGELOG.md).
 
 ## Quick start

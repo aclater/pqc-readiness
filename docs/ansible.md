@@ -256,7 +256,7 @@ pqc_readiness:
     status: "partial"                    # or "compliant" / "non_compliant" / "unknown"
     kem_compliant: true
     signature_compliant: true
-  schema_version: "1.9"
+  schema_version: "1.10"
 ```
 
 The full key list is stable within a major `schema_version` (`1.x`);

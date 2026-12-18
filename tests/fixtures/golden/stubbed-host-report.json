@@ -502,7 +502,7 @@
       "evidence": []
     },
     "scan_mode": null,
-    "schema_version": "1.9",
+    "schema_version": "1.10",
     "service_crypto_linkage": {},
     "service_tls_config": {},
     "signing_keys": {},
