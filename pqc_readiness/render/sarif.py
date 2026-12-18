@@ -480,6 +480,24 @@ RULE_SPECS: tuple[RuleSpec, ...] = (
         default_level="note",
         help_uri=f"{SARIF_HELP_BASE}/pqc-034-dnssec-classical-signing.md",
     ),
+    RuleSpec(
+        id="pqc-035-classical-ssh-trust-anchors",
+        short_description=(
+            "The SSH user CA, or every key in authorized_keys, is classical."
+        ),
+        full_description=(
+            "--scan-ssh-trust found that the key behind TrustedUserCAKeys, or "
+            "every authorized_keys entry, uses a classical signature type.  "
+            "A user CA is a long-lived signing key whose compromise forges "
+            "any login it signs for.  Signatures are not "
+            "harvest-now-decrypt-later, so this is a note, a warning when "
+            "DSA keys or RSA keys under 2048 bits remain (a classical "
+            "weakness today).  The message says whether the installed "
+            "OpenSSH can already sign with a PQC key type."
+        ),
+        default_level="note",
+        help_uri=f"{SARIF_HELP_BASE}/pqc-035-classical-ssh-trust-anchors.md",
+    ),
 )
 
 
@@ -541,6 +559,9 @@ SECURITY_SEVERITY: dict[str, str] = {
     "pqc-033-openvpn-classical-key-exchange": "5.0",
     # Signatures, not confidentiality; no PQC algorithm is standard yet.
     "pqc-034-dnssec-classical-signing": "2.0",
+    # Long-lived signing key, but signatures are not recorded-now-broken-
+    # later; the fix is a CA rotation: low (#294).
+    "pqc-035-classical-ssh-trust-anchors": "3.1",
     # Performance concern, not a security weakness: low.
     "pqc-005-slh-dsa-in-tls-context": "2.0",
     # Software that will fail at PQC (#193).  A running service that can't
@@ -947,7 +968,61 @@ def build_findings(r: _report.Report) -> list[Finding]:
             )
         )
 
+    finding = _ssh_trust_finding(r)
+    if finding is not None:
+        findings.append(finding)
+
     return findings
+
+
+def _ssh_trust_finding(r: _report.Report) -> Finding | None:
+    """pqc-035 (#294): the SSH user CA, or every authorized_keys entry,
+    is classical."""
+    t = r.ssh_trust
+    if not t.get("available"):
+        return None
+    summary = t.get("summary") or {}
+    parts: list[str] = []
+    if summary.get("user_ca_all_classical"):
+        types = sorted(
+            {
+                str(k.get("type"))
+                for f in (t.get("user_ca") or {}).get("files") or []
+                for k in f.get("keys") or []
+            }
+        )
+        parts.append(
+            f"the user CA (TrustedUserCAKeys) is classical ({', '.join(types)})"
+        )
+    if summary.get("authorized_keys_all_classical"):
+        n = ((t.get("users") or {}).get("authorized_keys") or {}).get("keys", 0)
+        parts.append(f"all {n} authorized_keys entries are classical")
+    legacy = int(summary.get("legacy_keys") or 0)
+    if not parts and not legacy:
+        return None
+    msg = "SSH trust anchors: " + "; ".join(parts) if parts else "SSH trust anchors"
+    if legacy:
+        msg += ("; " if parts else ": ") + (
+            f"{legacy} DSA or RSA key(s) under 2048 bits remain"
+        )
+    can = summary.get("openssh_can_sign_pqc")
+    if can is True:
+        msg += ".  The installed OpenSSH can already sign with a PQC key type"
+    elif can is False:
+        msg += ".  The installed OpenSSH lists no PQC signature type yet"
+    return Finding(
+        rule_id="pqc-035-classical-ssh-trust-anchors",
+        level="warning" if legacy else "note",
+        message=msg + ".",
+        properties={
+            "ssh_trust:user_ca_all_classical": summary.get("user_ca_all_classical"),
+            "ssh_trust:authorized_keys_all_classical": summary.get(
+                "authorized_keys_all_classical"
+            ),
+            "ssh_trust:legacy_keys": legacy,
+            "ssh_trust:openssh_can_sign_pqc": can,
+        },
+    )
 
 
 def _capable_not_configured_finding(r: _report.Report) -> Finding | None:

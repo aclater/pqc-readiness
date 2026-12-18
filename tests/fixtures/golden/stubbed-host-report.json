@@ -508,6 +508,7 @@
     "ssh_pqc": {
       "available": false
     },
+    "ssh_trust": {},
     "sshd": {
       "available": true,
       "config_files": [

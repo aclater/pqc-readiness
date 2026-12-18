@@ -36,6 +36,7 @@ host can carry several results for the same rule.
 | [pqc-032-wireguard-peer-without-psk](pqc-032-wireguard-peer-without-psk.md) | warning | WireGuard peers have no pre-shared key |
 | [pqc-033-openvpn-classical-key-exchange](pqc-033-openvpn-classical-key-exchange.md) | warning | An OpenVPN configuration rules out PQC key exchange |
 | [pqc-034-dnssec-classical-signing](pqc-034-dnssec-classical-signing.md) | note | DNSSEC zones are signed with classical algorithms only (warning: an algorithm IANA marks MUST NOT for signing) |
+| [pqc-035-classical-ssh-trust-anchors](pqc-035-classical-ssh-trust-anchors.md) | note | The SSH user CA, or every authorized_keys entry, is classical (warning: DSA or RSA under 2048 bits remain) |
 
 Sources are cited with their status. **Draft** means the document is not
 final, for example NIST IR 8547, which is still an initial public draft.
