@@ -13,12 +13,77 @@ changes it.
 
 | Version | Date | JSON schema |
 | --- | --- | --- |
+| [2.5.0](#250---2026-12-16-less-secret-material-read-and-weaker-evidence-marked-schema-19) | 2026-12-16 | 1.9 |
+| [2.4.0](#240---2026-10-15-ipsec-facts-from-the-host-schema-18) | 2026-10-15 | 1.8 |
 | [2.3.0](#230---2026-10-14-host-accurate-results-embedded-systems-and-joinable-outputs-schema-17) | 2026-10-14 | 1.7 |
 | [2.2.0](#220---2026-10-13-deployment-gap-verdict-and-pqc-failure-findings-schema-16) | 2026-10-13 | 1.6 |
 | [2.1.0](#210---2026-10-13-one-package-configuration-aware-detection-schema-15) | 2026-10-13 | 1.5 |
 | [Before 2.1.0](#before-210---2026-10-13-accuracy-fixes-faster-scans-schema-14) | 2026-10-13 | 1.4 |
 
 ## Unreleased
+
+## 2.5.0 - 2026-12-16: less secret material read and weaker evidence marked, schema 1.9
+
+Version **2.5.0**. Fields were added throughout, so the schema goes to
+**1.9**. Nothing was removed or renamed: key paths of a 2.4.0 and a 2.5.0
+report from the same host with the same flags were compared and no key
+disappeared (22 added). The fleet aggregator only merges reports with the
+same `schema_version`, so schema 1.8 and 1.9 reports do not aggregate
+together; re-scan before mixing them.
+
+### Upgrade notes
+
+- **Security: key files are no longer hashed and keytab keys are never
+  read** (#295). `--scan-crypto-material` does not compute a hash of
+  private-key files: `private_keys[].sha256` is now always `null` (a value
+  change; the key stays so readers don't break), and `size_bytes` and
+  `mtime` identify the file. A text `.key` file is streamed line by line and
+  the lines inside a private-key block are dropped unkept, undecoded and
+  unhashed; a binary `.key` file is read for its first 256 bytes only.
+  `--scan-kerberos` parses keytabs by seeking over each key block, so key
+  bytes are not read; an entry whose key length contradicts its enctype is
+  refused. A table of which flag opens which secret-bearing file is in
+  `docs/cli-reference.md`.
+- **TLS advice for `nist-civilian` and `commercial` is now hybrid**
+  (#291): `--recommend` names `X25519MLKEM768`, not pure ML-KEM-768, and
+  every TLS recommendation carries interoperability caveats. `cnsa-2.0`
+  stays pure.
+- **UDP listeners no longer get a TLS verdict** (#290). UDP/443 is kept as
+  a `quic` item with state `unknown`. TCP services say what shows they
+  speak TLS (`tls_evidence`).
+- **IPsec that is installed but unused is `not_present`** (#289), not
+  `capable_not_configured`, when no connection is defined and the daemon
+  unit is not enabled. Reports from older scanners lack the new fields and
+  keep the old result.
+- **`tpm_pqc.pqc_advertised` can be `null`** (#287): a failed `tpm2_getcap`
+  is "unknown", not "no". Readers that treated a missing key as false now
+  also meet `null`.
+- **The CNSA 2.0 hash check can turn from `partial` to `compliant`**
+  (#286): SHA-384 and SHA-512 under any driver, including the `lib/crypto`
+  drivers of kernel 7.x, now count.
+- **SSH verdicts from the crypto policy are marked as assumed** (#288):
+  `basis` and `verified` on the verdict; the state value is unchanged.
+
+### Changes
+
+- Deployment gap, SSH: each SSH verdict carries `basis` (`sshd` or `crypto_policy`) and `verified`. When `sshd_config` can't be read the state still comes from the crypto policy, but it is now marked as assumed in the text note and counted apart in `--aggregate` (`hosts_by_protocol_basis`) (#288).
+- Deployment gap, IPsec: Libreswan or strongSwan that is merely installed (no configured connection, daemon unit not enabled) is `not_present` with an explanatory note, no longer `capable_not_configured`. New `ipsec_pqc.service_enabled` and `configured.summary.default_proposals`; the text report no longer counts template proposals as connections (#289).
+- Deployment gap, services: UDP listeners are no longer classed as TLS services (`services.udp_listeners_skipped`), and each TLS item names its evidence in `tls_evidence` (`service_config`, `well_known_port` or `library_linkage`), counted by `services.linkage_only` and `services_by_tls_evidence` in `--aggregate` (#290).
+- Less secret material read: `--scan-crypto-material` no longer hashes private-key files (`private_keys[].sha256` is now always `null`; `size_bytes` and `mtime` identify the file) and streams a `.key` file line by line, dropping the lines of a private-key block unkept, undecoded and unhashed (a binary `.key` file: first 256 bytes only). `--scan-kerberos` parses keytabs with a seek over each key block, so keys are never read. New [files that may hold secrets](docs/cli-reference.md#files-that-may-hold-secrets) table says what every flag opens, including `--scan-tunnels` (#295).
+- TPM: a failed or skipped `tpm2_getcap` (typically `Permission denied` on `/dev/tpmrm0` for a non-root scan) is now `tpm_pqc.pqc_advertised: null`, shown as `unknown` in the text report and the CBOM property `tpm:pqc_advertised`, instead of `no`. The note names the permission cause (#287).
+- CNSA 2.0 hash check: SHA-384 and SHA-512 count as available when `/proc/crypto` lists them under any driver, including the `lib/crypto` drivers (`sha512-lib`) of kernel 7.x, so the same host no longer flips from `compliant` to `partial` between kernels. Hardware acceleration is reported separately as `cnsa_2_0.hash_hw_accelerated` (informational) (#286).
+- SSH: `sshd.pqc_required` (PQC offered and no classical key exchange method left; text line, `pqc_readiness_ssh_pqc_required` gauge) and SSH signature types: `ssh_pqc.key_types` / `sig_types` with `key_groups` / `sig_groups` and `openssh_supports_pqc_signatures` from `ssh -Q key` / `sig`, plus `sshd.pqc_host_key_algorithm_offered` and `pqc_pubkey_algorithm_accepted` (#296, #297).
+- Recommendations: `nist-civilian` and `commercial` TLS roles now recommend the hybrid group (`X25519MLKEM768`) that mainstream clients offer, with an interoperability caveat for the key exchange and for PQC certificates on every `tls-server` / `tls-client` recommendation; `cnsa-2.0` stays pure (#291).
+
+### Testing
+
+Booted-VM matrix: two runs over the same 17 distributions (al2023, alma9,
+alma10, debian12, debian13, fedora44, leap156, leap16, ol8, ol9, rocky9,
+rocky10, stream9, stream10, tumbleweed, ubuntu2404, ubuntu2604) on
+2026-12-16, each scanned with the old and the new build and compared.
+Run 1: PRs 298 to 301 against 2.4.0's main. Run 2: all merged changes
+(298 to 303) against main after 301 and 300. All 34 scans passed the schema
+check. Not run: RHEL itself, Alma 8, Rocky 8, Fedora 43.
 
 ## 2.4.0 - 2026-10-15: IPsec facts from the host, schema 1.8
 

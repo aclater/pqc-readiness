@@ -504,6 +504,12 @@ def _certs_in_file(path: Path) -> list[bytes]:
     except OSError as e:
         log.debug("scan_trust_store: cannot read %s: %s", path, e)
         return []
+    return certs_from_pem(data)
+
+
+def certs_from_pem(data: bytes) -> list[bytes]:
+    """DER of every PEM certificate block in `data`, or `data` itself when
+    it is a bare DER certificate."""
     blocks = _PEM_CERT_RE.findall(data)
     if not blocks:
         # DER-encoded .crt files are legal; a SEQUENCE tag is the cheapest
@@ -514,7 +520,7 @@ def _certs_in_file(path: Path) -> list[bytes]:
         try:
             der = base64.b64decode(b"".join(body.split()), validate=True)
         except (binascii.Error, ValueError) as e:
-            log.debug("scan_trust_store: bad base64 in %s block %d: %s", path, i, e)
+            log.debug("scan_trust_store: bad base64 in block %d: %s", i, e)
             continue
         # A TRUSTED CERTIFICATE block is the Certificate followed by
         # OpenSSL trust settings.  Keep only the Certificate element so the

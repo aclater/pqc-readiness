@@ -62,12 +62,16 @@ def parse_proc_crypto_cnsa(text: str) -> dict[str, Any]:
             "aes_256":            bool,        # AES cipher with 256-bit key
             "sha_384_hw_driver":  str | None,  # name of HW-accel driver
             "sha_512_hw_driver":  str | None,
+            "sha_384_driver":     str | None,  # any driver for the algorithm
+            "sha_512_driver":     str | None,
         }
 
     AES-256 is detected as any /proc/crypto block whose `name` mentions
     `aes` and whose `max keysize` is >= 32 (256 bits).  SHA-384/SHA-512
     are reported only when the matching block's `driver` ends in a known
-    hardware-accel suffix — software-only fallbacks do not satisfy CNSA.
+    hardware-accel suffix.  `sha_384_driver` / `sha_512_driver` name any
+    driver for the algorithm, including generic and lib/crypto (`*-lib`)
+    ones: CNSA 2.0 requires the algorithms, not their acceleration (#286).
     """
     blocks: list[dict[str, str]] = []
     cur: dict[str, str] = {}
@@ -84,6 +88,8 @@ def parse_proc_crypto_cnsa(text: str) -> dict[str, Any]:
     aes_256 = False
     sha_384_hw: str | None = None
     sha_512_hw: str | None = None
+    sha_384_any: str | None = None
+    sha_512_any: str | None = None
     for b in blocks:
         name = b.get("name", "").lower()
         driver = b.get("driver", "")
@@ -98,6 +104,10 @@ def parse_proc_crypto_cnsa(text: str) -> dict[str, Any]:
                     name,
                     e,
                 )
+        if name == "sha384" and sha_384_any is None and driver:
+            sha_384_any = driver
+        if name == "sha512" and sha_512_any is None and driver:
+            sha_512_any = driver
         if name == "sha384" and sha_384_hw is None:
             if any(s in driver for s in _HW_DRIVER_SUFFIXES):
                 sha_384_hw = driver
@@ -108,6 +118,8 @@ def parse_proc_crypto_cnsa(text: str) -> dict[str, Any]:
         "aes_256": aes_256,
         "sha_384_hw_driver": sha_384_hw,
         "sha_512_hw_driver": sha_512_hw,
+        "sha_384_driver": sha_384_any,
+        "sha_512_driver": sha_512_any,
     }
 
 
@@ -140,7 +152,8 @@ def evaluate_cnsa_2_0(
         kem_compliant:        bool   # ML-KEM-1024 detected and usable
         signature_compliant:  bool   # ML-DSA-87 detected and usable
         symmetric_compliant:  bool   # AES-256 in /proc/crypto
-        hash_compliant:       bool   # SHA-384 AND SHA-512 hardware-accelerated
+        hash_compliant:       bool   # SHA-384 AND SHA-512 available in /proc/crypto
+        hash_hw_accelerated:  bool   # ... and both through a hardware-named driver (informational)
         notes:                list[str]   # human-readable gap explanations
         requirements:         dict        # declarative copy of CNSA_2_0_REQUIREMENTS
 
@@ -186,7 +199,8 @@ def evaluate_cnsa_2_0(
     if proc_known:
         pc = parse_proc_crypto_cnsa(proc_crypto_text or "")
         sym = bool(pc["aes_256"])
-        hash_ok = bool(pc["sha_384_hw_driver"]) and bool(pc["sha_512_hw_driver"])
+        hash_ok = bool(pc["sha_384_driver"]) and bool(pc["sha_512_driver"])
+        hash_hw = bool(pc["sha_384_hw_driver"]) and bool(pc["sha_512_hw_driver"])
         if not sym:
             notes.append(
                 "AES-256 not found in /proc/crypto (no AES driver block "
@@ -194,21 +208,21 @@ def evaluate_cnsa_2_0(
             )
         if not hash_ok:
             missing: list[str] = []
-            if not pc["sha_384_hw_driver"]:
+            if not pc["sha_384_driver"]:
                 missing.append("SHA-384")
-            if not pc["sha_512_hw_driver"]:
+            if not pc["sha_512_driver"]:
                 missing.append("SHA-512")
             notes.append(
-                f"{' and '.join(missing)} not hardware-accelerated in "
-                "/proc/crypto.  CNSA 2.0 mandates SHA-384 and SHA-512; "
-                "software-only kernel fallbacks do not satisfy the suite."
+                f"{' and '.join(missing)} not found in /proc/crypto.  CNSA 2.0 "
+                "mandates SHA-384 and SHA-512."
             )
     else:
         sym = False
         hash_ok = False
+        hash_hw = False
         notes.append(
             "/proc/crypto not available; cannot verify AES-256 (symmetric) "
-            "or hardware-accelerated SHA-384/SHA-512 (hash)."
+            "or SHA-384/SHA-512 (hash)."
         )
 
     tls_kex = _cnsa_tls_key_exchange(openssl)
@@ -237,6 +251,7 @@ def evaluate_cnsa_2_0(
         "signature_compliant": sig,
         "symmetric_compliant": sym,
         "hash_compliant": hash_ok,
+        "hash_hw_accelerated": hash_hw,
         "tls_key_exchange": tls_kex,
         "notes": notes,
         "requirements": {k: list(v) for k, v in CNSA_2_0_REQUIREMENTS.items()},

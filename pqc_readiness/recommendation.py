@@ -27,12 +27,13 @@ from .detect import protocols_boot as _boot
 #                 preferred; hybrids permitted but not required (NSA
 #                 anticipates one for IKEv2).
 #   nist-civilian US federal civilian / FCEB.  ML-KEM, ML-DSA, SLH-DSA
-#                 per FIPS 203/204/205.  Hybrid permitted, not required.
+#                 per FIPS 203/204/205.  Hybrid permitted, not required;
+#                 TLS recommends the hybrid group peers actually offer.
 #   eu-anssi-bsi  EU public sector under ANSSI / BSI.  Hybrid actively
 #                 recommended throughout the migration period.
 #   commercial    No specific compliance regime.  Both pure and hybrid
-#                 acceptable; hybrid suggested for long-confidentiality
-#                 (HNDL-relevant) data.
+#                 acceptable; TLS recommends hybrid, pure only when all
+#                 peers are controlled.
 #   auto          Side-by-side recommendation under all four real
 #                 policies, with no single "preferred" answer.
 #
@@ -403,7 +404,6 @@ def _recommend_kem(
 ) -> tuple[str, str, str]:
     """Policy-driven KEM choice shared by the TLS roles.  Returns
     (algorithm, mode, reason) and appends any ISA caveat to `caveats`."""
-    pref = POLICY_PREFERENCES[policy]
     if policy == "cnsa-2.0":
         kem_chosen = "ML-KEM-1024"
         if _isa_supports_large_params(isa, accel_pqc):
@@ -442,10 +442,47 @@ def _recommend_kem(
         )
 
     # Hybrid vs pure.  CNSA 2.0 discourages hybrid except where the
-    # protocol mandates it (IKEv2); TLS is not IKEv2.  nist-civilian and
-    # commercial default to pure with hybrid permitted.
-    kem_mode = "hybrid" if pref["hybrid_policy"] == "recommended" else "pure"
+    # protocol mandates it (IKEv2); TLS is not IKEv2.  Every other policy
+    # recommends the hybrid group the ecosystem actually ships
+    # (X25519MLKEM768): pure ML-KEM groups are not offered by mainstream
+    # clients, so a pure-only server fails their handshakes (#291).
+    kem_mode = "pure" if policy == "cnsa-2.0" else "hybrid"
     return kem_chosen, kem_mode, kem_reason
+
+
+# What peers can use today, with the date and basis of the statement (#291).
+# Update when mainstream clients change; the text goes into `caveats`.
+INTEROP: dict[str, str] = {
+    "pure_kem": (
+        "Interoperability (measured 2026-12 on a current Fedora workstation "
+        "with OpenSSL 4.0): the default ClientHello of curl, Python, "
+        "Node.js, git, wget and Go-based tools offers the hybrid groups "
+        "X25519MLKEM768, SecP256r1MLKEM768 and SecP384r1MLKEM1024 but not "
+        "the pure MLKEM768 / MLKEM1024 groups.  A server configured with a "
+        "pure group only fails the handshake with those clients; use pure "
+        "ML-KEM only where every peer is under your control."
+    ),
+    "hybrid_kem": (
+        "Interoperability (measured 2026-12): hybrid is the group mainstream "
+        "clients offer by default.  Pure ML-KEM groups are an option only "
+        "when every peer is under your control."
+    ),
+    "pq_certificate": (
+        "Interoperability: a PQC certificate (ML-DSA) is not usable with "
+        "public trust stores or most clients yet; stock trust stores hold no "
+        "PQC certificates.  The practical step now is PQC key exchange; "
+        "adopt PQC certificates later, internal CA and mutual TLS first."
+    ),
+}
+
+
+def _interop_caveats(kem_mode: str) -> list[str]:
+    """One interoperability line for the key exchange, one for the
+    signature, on every TLS recommendation (#291)."""
+    return [
+        INTEROP["pure_kem" if kem_mode == "pure" else "hybrid_kem"],
+        INTEROP["pq_certificate"],
+    ]
 
 
 def _tls_groups_for(
@@ -615,6 +652,7 @@ def _recommend_tls_server(r: _report.Report, policy: str) -> dict[str, Any]:
             )
 
     _fips_caveat(policy, bool((r.fips or {}).get("kernel")), caveats)
+    caveats.extend(_interop_caveats(kem_mode))
     return _recommendation_record(
         r,
         policy,
@@ -709,6 +747,7 @@ def _recommend_tls_client(r: _report.Report, policy: str) -> dict[str, Any]:
             )
 
     _fips_caveat(policy, bool((r.fips or {}).get("kernel")), caveats)
+    caveats.extend(_interop_caveats(kem_mode))
     return _recommendation_record(
         r,
         policy,

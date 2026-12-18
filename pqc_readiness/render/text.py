@@ -127,7 +127,8 @@ def _render_text_accelerators(r: _report.Report) -> list[str]:
             "           Verify firmware version against vendor's PQC release notes."
         )
     if r.tpm_pqc.get("present"):
-        marker = "yes" if r.tpm_pqc.get("pqc_advertised") else "no"
+        advertised = r.tpm_pqc.get("pqc_advertised")
+        marker = "unknown" if advertised is None else "yes" if advertised else "no"
         L.append(
             f"     TPM PQC algorithms advertised: {marker}  ({r.tpm_pqc.get('note', '')})"
         )
@@ -200,6 +201,17 @@ def _render_text_ssh_ipsec_nss(r: _report.Report) -> list[str]:
             + (f": {', '.join(pqc)}" if pqc else "")
             + (" (read from the host's binary)" if src == "binary" else "")
         )
+        sigs = r.ssh_pqc.get("key_groups") or {}
+        sig_pqc = (sigs.get("hybrid") or []) + (sigs.get("pure_pqc") or [])
+        if r.ssh_pqc.get("key_types") is not None:
+            L.append(
+                "   OpenSSH sigs:  "
+                + (
+                    f"{', '.join(sig_pqc)} (PQC; other peers need the same OpenSSH)"
+                    if sig_pqc
+                    else "no PQC key or signature types"
+                )
+            )
         kg = r.ssh_pqc.get("kex_groups") or {}
         hyb = kg.get("hybrid") or []
         pure = kg.get("pure_pqc") or []
@@ -223,12 +235,18 @@ def _render_text_ssh_ipsec_nss(r: _report.Report) -> list[str]:
                 if sshd.get("pqc_first")
                 else f", but {sshd.get('first_kex')} first"
             )
+            if sshd.get("pqc_required"):
+                offered += "; PQC required: only hybrid methods accepted"
         else:
             offered = "no PQC key exchange offered"
         via = sshd.get("source")
         if sshd.get("kex_default_source"):
             via = f"{via}; compiled-in default read from the OpenSSH binary"
         L.append(f"   sshd kex:      {offered}  (via {via})")
+        if sshd.get("pqc_host_key_algorithm_offered") or sshd.get(
+            "pqc_pubkey_algorithm_accepted"
+        ):
+            L.append("     PQC signature types enabled in HostKey / PubkeyAccepted")
         keys = [k for k in sshd.get("host_keys") or [] if k.get("readable")]
         if keys:
             L.append(
@@ -243,7 +261,13 @@ def _render_text_ssh_ipsec_nss(r: _report.Report) -> list[str]:
             f"   {impl + ':':<15}PQC support {'yes' if r.ipsec_pqc.get('pqc') else 'no'}"
         )
     ike_sum = (r.ipsec_pqc.get("configured") or {}).get("summary") or {}
-    if ike_sum.get("ike_proposals"):
+    if ike_sum.get("ike_proposals") and not ike_sum.get("connections"):
+        L.append(
+            "   IKE config:    no connection configured; "
+            f"{ike_sum.get('default_proposals', ike_sum['ike_proposals'])} "
+            "default proposal(s) from the policy or a template"
+        )
+    elif ike_sum.get("ike_proposals"):
         L.append(
             f"   IKE config:    {ike_sum['ike_proposals']} proposal(s) in "
             f"{ike_sum.get('connections', 0)} connection(s); ML-KEM offered by "
@@ -565,7 +589,7 @@ def _render_text_cnsa_2_0(r: _report.Report) -> list[str]:
         f"   AES-256    (symmetric): {'yes' if r.cnsa_2_0.get('symmetric_compliant') else 'no'}"
     )
     L.append(
-        f"   SHA-384/512 (hash, hw): {'yes' if r.cnsa_2_0.get('hash_compliant') else 'no'}"
+        f"   SHA-384/512 (hash):     {'yes' if r.cnsa_2_0.get('hash_compliant') else 'no'}"
     )
     for note in r.cnsa_2_0.get("notes") or []:
         L.append(C.wrap(C.YELLOW, f"   note: {note}"))
@@ -966,7 +990,14 @@ def _render_text_deployment_gap(r: _report.Report) -> list[str]:
         1 for svc in services.get("items") or [] if svc.get("follows_host_default")
     )
     if same:
-        L.append(f"   ({same} more service(s) follow the host defaults above)")
+        linkage = sum(
+            1
+            for svc in services.get("items") or []
+            if svc.get("follows_host_default")
+            and svc.get("tls_evidence") == "library_linkage"
+        )
+        extra = f"; {linkage} only link a TLS library" if linkage else ""
+        L.append(f"   ({same} more service(s) follow the host defaults above{extra})")
     L.append("")
     return L
 
