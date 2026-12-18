@@ -668,6 +668,79 @@ def _render_text_pqc_failures(r: _report.Report) -> list[str]:
     return L
 
 
+def _render_text_ssh_trust(r: _report.Report) -> list[str]:
+    """SSH trust anchors (--scan-ssh-trust, #294).  Counts only for users'
+    files: no key material, comments, host or user names."""
+    t = r.ssh_trust
+    if not t.get("available"):
+        return []
+    L: list[str] = [C.wrap(C.BOLD, "SSH trust anchors")]
+    ca = t.get("user_ca") or {}
+    if ca.get("files"):
+        for f in ca["files"]:
+            if not f.get("readable"):
+                L.append(f"   User CA:          {f['path']} (not readable)")
+                continue
+            for k in f.get("keys") or []:
+                size = f" {k['bits']}" if k.get("bits") else ""
+                L.append(
+                    f"   User CA:          {k.get('type')}{size} "
+                    f"[{'PQC' if k.get('pqc') else 'classical'}] ({f['path']})"
+                )
+    else:
+        L.append("   User CA:          none configured (TrustedUserCAKeys)")
+    for c in t.get("host_certificates") or []:
+        if c.get("parsed"):
+            ca_key = c.get("ca_key") or {}
+            L.append(
+                f"   Host certificate: {c.get('key_type')}, signed by "
+                f"{ca_key.get('type')} using {c.get('signature_algorithm')} "
+                f"({c['path']})"
+            )
+        else:
+            L.append(f"   Host certificate: {c['path']} (not parsed)")
+    users = t.get("users") or {}
+    for label, key in (
+        ("authorized_keys", "authorized_keys"),
+        ("known_hosts", "known_hosts"),
+    ):
+        d = users.get(key) or {}
+        types = ", ".join(f"{n} {k}" for k, n in (d.get("by_type") or {}).items())
+        L.append(
+            f"   {label + ':':<17} {d.get('keys', 0)} key(s)"
+            + (f": {types}" if types else "")
+        )
+    summary = t.get("summary") or {}
+    if summary.get("legacy_keys"):
+        L.append(
+            C.wrap(
+                C.YELLOW,
+                f"   {summary['legacy_keys']} DSA or RSA key(s) under 2048 bits remain.",
+            )
+        )
+    if summary.get("user_ca_all_classical") or summary.get(
+        "authorized_keys_all_classical"
+    ):
+        can = summary.get("openssh_can_sign_pqc")
+        L.append(
+            C.wrap(
+                C.YELLOW,
+                "   Trust anchors are classical"
+                + (
+                    "; the installed OpenSSH can already sign with a PQC key type."
+                    if can
+                    else "; the installed OpenSSH lists no PQC signature type."
+                    if can is False
+                    else "."
+                ),
+            )
+        )
+    for u in t.get("unreadable") or []:
+        L.append(C.wrap(C.YELLOW, f"   Unreadable:       {u['path']} ({u['reason']})"))
+    L.append("")
+    return L
+
+
 def _render_text_signing_keys(r: _report.Report) -> list[str]:
     """Package-signing trust anchors (--scan-signing-keys, #153)."""
     sk = r.signing_keys
@@ -1098,6 +1171,7 @@ def render_text_offline(r: _report.Report) -> str:
     L.extend(_render_text_offline_openssl(r))
     L.extend(_render_text_trust_store(r))
     L.extend(_render_text_signing_keys(r))
+    L.extend(_render_text_ssh_trust(r))
     L.extend(_render_text_crypto_libraries(r))
     L.extend(_render_text_service_tls(r))
     L.extend(_render_text_pqc_failures(r))
@@ -1213,6 +1287,7 @@ def render_text(r: _report.Report) -> str:
     L.extend(_render_text_trust_store(r))
     L.extend(_render_text_cnsa_2_0(r))
     L.extend(_render_text_signing_keys(r))
+    L.extend(_render_text_ssh_trust(r))
     L.extend(_render_text_crypto_libraries(r))
     L.extend(_render_text_processes(r))
     L.extend(_render_text_boot_chain(r))

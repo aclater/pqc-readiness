@@ -91,7 +91,7 @@ The rules fall into four groups:
   capability that could not be determined).
 - `pqc-020`–`pqc-021`: PQC-capable software configured to stay classical,
   and services whose own TLS configuration keeps ML-KEM out.
-- `pqc-030`–`pqc-034`: the boot chain, Kerberos, WireGuard, OpenVPN and DNSSEC.
+- `pqc-030`–`pqc-035`: the boot chain, Kerberos, WireGuard, OpenVPN, DNSSEC and SSH trust anchors.
 
 Output validates against the official SARIF 2.1.0 schema. For code-scanning
 platforms, add `--sarif-anchor` ([recipe](sarif-code-scanning.md)).

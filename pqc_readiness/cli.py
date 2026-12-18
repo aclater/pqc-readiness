@@ -37,6 +37,7 @@ from .detect import protocols_kerberos as _kerberos
 from .detect import protocols_tunnels as _tunnels
 from .detect import protocols_libraries as _libraries
 from .detect import protocols_signing as _signing
+from .detect import ssh_trust as _ssh_trust
 from .detect import runtime as _runtime
 from .detect import runtime_offline as _runtime_offline
 from . import gap as _gap
@@ -273,6 +274,11 @@ def collect_report(args: argparse.Namespace) -> _report.Report:
         signing_keys_info = _platform.guarded_scan(
             "signing keys", _signing.scan_signing_keys, os_release
         )
+    ssh_trust_info: dict[str, Any] = {}
+    if getattr(args, "scan_ssh_trust", False):
+        ssh_trust_info = _platform.guarded_scan(
+            "ssh trust", _ssh_trust.scan_ssh_trust, ssh_info
+        )
     crypto_libraries_info: dict[str, Any] = {}
     if getattr(args, "scan_crypto_libraries", False):
         crypto_libraries_info = _platform.guarded_scan(
@@ -395,6 +401,7 @@ def collect_report(args: argparse.Namespace) -> _report.Report:
         host_fs_detections_unavailable=host_fs_detections_unavailable,
         packages=packages_info,
         signing_keys=signing_keys_info,
+        ssh_trust=ssh_trust_info,
         crypto_libraries=crypto_libraries_info,
         boot_chain=boot_chain_info,
         kerberos=kerberos_info,

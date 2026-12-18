@@ -92,6 +92,9 @@ class Report:
     # Package-signing trust anchors (--scan-signing-keys, #153); {} when
     # not requested, like trust_store and packages.
     signing_keys: dict[str, Any] = field(default_factory=dict)
+    # SSH trust anchors and key types (--scan-ssh-trust, #294); {} when not
+    # requested.
+    ssh_trust: dict[str, Any] = field(default_factory=dict)
     # GnuTLS / libgcrypt / libssh / wolfSSL / AWS-LC / JDK / Go PQC
     # capability (--scan-crypto-libraries, #110); {} when not requested.
     crypto_libraries: dict[str, Any] = field(default_factory=dict)

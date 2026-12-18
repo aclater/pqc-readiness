@@ -103,6 +103,8 @@ FUNCTION_SECTIONS: dict[str, tuple[str, ...]] = {
     "_scan_rpm_packages": ("`packages`",),
     "classify_bundled_crypto": ("`packages`",),
     "scan_signing_keys": ("`signing_keys`",),
+    "scan_ssh_trust": ("`ssh_trust`",),
+    "_ca_keys": ("`ssh_trust`",),
     "scan_crypto_libraries": ("`crypto_libraries`",),
     "scan_boot_chain": ("`boot_chain`",),
     "detect_secure_boot": ("`boot_chain`",),
