@@ -103,6 +103,8 @@ _INCOMPATIBLE_FLAGS: tuple[tuple[str, str], ...] = (
     ("bench_tls", "--bench-tls"),
     ("scan_services", "--scan-services"),
     ("scan_processes", "--scan-processes"),
+    # The clients on PATH are the scanner's, not the tree's (#292).
+    ("probe_clients", "--probe-clients"),
     # Secure Boot / TPM / lockdown are firmware and kernel state (#112).
     ("scan_boot_chain", "--scan-boot-chain"),
     ("check", "--check"),

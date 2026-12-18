@@ -79,6 +79,7 @@ nothing was found.
 | `process_crypto_linkage` | Every running process (servers and outbound-only TLS clients) mapped to the crypto library or Go runtime it has loaded, grouped by executable and library version. Populated only when `--scan-processes` is set (`{}` otherwise). Pure `/proc` reads; see [`process_crypto_linkage`](#process_crypto_linkage). |
 | `host_fs_detections_unavailable` | Object keyed by detection (`accelerators`, `kernel_crypto_hw`, `ktls`, `fips`, `tpm_pqc`, `kernel_info`, `os_release`, `pkcs11_modules`, `packages`, `openssl_config`, `crypto_policy`, `sshd`, `nss`). Each value is `{"unavailable_in_container": true, "reason": "<detection> reads <host paths>; …"}`. Populated only when running inside a container without `--host-mount`; `{}` on bare metal or when `--host-mount` is in effect. Detections whose own field is an object also carry the same two keys inline (see [Nested fields](#nested-fields)); list/boolean fields (`accelerators`, `kernel_crypto_hw`, `ktls_supported`, `pkcs11_modules`) are annotated only here so their types stay stable. The aggregator surfaces a `host_fs_detections_unavailable_host_count` rollup. |
 | `packages` | Installed crypto-bearing packages. Populated only when `--scan-packages` is set. Keys: `available`, `package_manager`, `total_packages`, `bundled_crypto`. On RPM families also `source` — `rpmdb-sqlite` (EL9+, Fedora, CentOS Stream, Amazon Linux 2023, Oracle Linux 9+), `rpmdb-bdb` (Berkeley DB: EL8, openSUSE Leap 15 cloud images) or `rpmdb-ndb` (SLES 15, Leap 16, Tumbleweed), each read in-process without the `rpm` binary, or `rpm-cli` (only when the database cannot be read directly: unrecognised or corrupt file, or no `sqlite3` module) — and `db_root`, the host-relative database directory (`/var/lib/rpm`, `/usr/lib/sysimage/rpm` or `/usr/share/rpm`; `null` when rpm located it itself). The backend is identified by file magic. Under `--host-mount` the host database is read (the CLI fallback runs `rpm --root <mount> --dbpath <db_root>`), and the scan reports unavailable rather than inventorying the scanner image when no host database is mounted. |
+| `client_tls_offers` | What the host's outbound TLS clients offer in their ClientHello, from a loopback probe. Populated only when `--probe-clients` is set (`{}` otherwise). Keys: `available`, `listener`, `timeout_seconds`, `clients`, `not_installed`, `summary`, `errors` (see [Nested fields](#client_tls_offers)). Nothing leaves the host. |
 | `ssh_trust` | SSH trust anchors from public files. Populated only when `--scan-ssh-trust` is set (`{}` otherwise). Keys: `available`, `sshd_config`, `user_ca`, `host_certificates`, `revoked_keys`, `authorized_keys_patterns`, `system_known_hosts`, `users`, `summary`, `limits` (see [Nested fields](#ssh_trust)). Public material only; users' files are reported as counts per key type. |
 | `signing_keys` | Package-manager signing trust anchors. Populated only when `--scan-signing-keys` is set (`{}` otherwise). Keys: `available`, `family`, `sources`, `keys`, `summary` (see [Nested fields](#signing_keys)). Public keys only: algorithm, size or curve, fingerprint, key ID, creation time and user ID; never key material. |
 | `crypto_libraries` | PQC capability of crypto libraries other than OpenSSL / NSS: GnuTLS, libgcrypt, libssh, wolfSSL, AWS-LC, Mbed TLS, installed JDKs and Go toolchains. Populated only when `--scan-crypto-libraries` is set (`{}` otherwise). Keys: `available`, `libraries`, `summary` (see [Nested fields](#crypto_libraries)). No subprocess is run. |
@@ -106,7 +107,7 @@ nothing was found.
 One subsection per object-valued field. Conventions used throughout:
 
 - A detection that could not run returns `{"available": false, "reason": "<why>"}` in place of its normal keys (e.g. `openssl` when the binary is missing, `ssh_pqc` when `ssh` is absent).
-- Object-valued detections that read host files (`fips`, `tpm_pqc`, `kernel_info`, `os_release`, `nss`, `packages`, `openssl.config`, `crypto_policy`, `sshd`, and the opt-in scans `signing_keys`, `ssh_trust`, `crypto_libraries`, `service_crypto_linkage`, `service_tls_config`, `process_crypto_linkage`, `boot_chain`, `kerberos`, `tunnels`, `dnssec`) also carry `unavailable_in_container: true` and a `reason` inline when running in a container without `--host-mount`; see [`host_fs_detections_unavailable`](#host_fs_detections_unavailable).
+- Object-valued detections that read host files (`fips`, `tpm_pqc`, `kernel_info`, `os_release`, `nss`, `packages`, `openssl.config`, `crypto_policy`, `sshd`, and the opt-in scans `signing_keys`, `ssh_trust`, `client_tls_offers`, `crypto_libraries`, `service_crypto_linkage`, `service_tls_config`, `process_crypto_linkage`, `boot_chain`, `kerberos`, `tunnels`, `dnssec`) also carry `unavailable_in_container: true` and a `reason` inline when running in a container without `--host-mount`; see [`host_fs_detections_unavailable`](#host_fs_detections_unavailable).
 - In an offline `--root` scan, object-valued sections that need a live host carry `{"available": false, "not_applicable": true, "reason": "<why>"}`; see [`scan_mode`](#scan_mode). `not_applicable` never appears in live scans.
 - Rates are operations per second; sizes are bytes; memory is GiB unless stated.
 
@@ -655,6 +656,41 @@ Keyed by detection: `accelerators`, `kernel_crypto_hw`, `ktls`, `fips`, `tpm_pqc
 | `bundled_crypto` | list[object] | Packages that embed their own crypto stack, each `{package, version, note}` where `note` names the stack (e.g. `Go runtime (crypto/tls embedded)`), plus `release`, `epoch` and `arch` when the package database records them (the rpm readers do). With them the CBOM emits the same exact purl as `--sbom` (#222). |
 | `reason` | string | Present when `available` is false, or with `unavailable_in_container`. |
 
+### `client_tls_offers`
+
+`{}` unless `--probe-clients` (#292). Each installed outbound TLS client (curl, wget, git, python3, node, java, skopeo, podman, `openssl s_client`, plus every `--probe-client CMD`) is run once, as a fixed argument list and never through a shell, against a throw-away listener on `127.0.0.1`. The listener reads the first TLS record, parses the ClientHello and closes the connection without answering, so no certificate is involved and nothing leaves the host. Proxy variables are removed from the client's environment. This is an observed answer, where `--scan-processes` can only infer one from the libraries a client links. Not available under `--host-mount` or `--root`: the clients on `PATH` are then the scanner's, not the host's.
+
+| Key | Type | Meaning |
+| --- | --- | --- |
+| `available` | bool | `false` with a `reason` under `--host-mount` / `--root`. |
+| `listener` | string | `127.0.0.1`. |
+| `timeout_seconds` | number | Per-client time limit (`--probe-clients-timeout`). |
+| `clients` | list[object] | One entry per client run (below). |
+| `not_installed` | list[string] | Built-in clients not found on `PATH`. |
+| `summary` | object | `probed` (clients whose ClientHello was read), `by_verdict` (count per `verdict`) and `classical_only` (names of clients that offered no PQC group). |
+| `errors` | list[string] | Present when a `--probe-client` command could not be parsed. |
+
+Each `clients[]` entry:
+
+| Key | Type | Meaning |
+| --- | --- | --- |
+| `client` | string | Client name (the command's basename for `--probe-client`). |
+| `source` | string | `builtin` or `user`. |
+| `available` | bool | Only `false` for a `--probe-client` command that was not found. |
+| `connections` | int | Connections the listener accepted from the client. |
+| `exit_code` | int \| null | The client's exit status; null when it had to be killed at the timeout. The exit status is not an error: the listener never completes the handshake, so most clients fail by design. |
+| `timed_out`, `seconds` | bool, number | Whether the client was killed, and how long the run took. |
+| `hello_received` | bool | A ClientHello was read. |
+| `verdict` | string | `hybrid_first` (the first key share sent is a hybrid group such as `X25519MLKEM768`), `pure_pqc_first`, `hybrid_offered` / `pure_pqc_offered` (a PQC group is in `supported_groups` but no PQC key share was sent first, so a server that picks it costs a retry), `classical_only`, `unknown` (no group list, a TLS 1.2-only client), or `no_client_hello` (the client sent no TLS handshake). |
+| `pqc_groups` | list[string] | PQC groups in `supported_groups`. |
+| `supported_groups` | list[string] | The client's `supported_groups` in order, GREASE removed; IANA names, or the hex codepoint when unknown. |
+| `key_shares` | list[string] | Groups the client sent a key share for, in order. |
+| `signature_algorithms` | list[string] | IANA SignatureScheme names. |
+| `tls_versions` | list[string] | From `supported_versions`, or the legacy version when absent. |
+| `alpn`, `cipher_suites` | list[string], int | ALPN protocol names, and the number of cipher suites offered. |
+
+When `--scan-processes` also ran, the matching outbound-client group in `pqc_deployment_gap.clients.items[]` takes `capable` and `configured` from this observation and carries `observed: {verdict, client, source}`.
+
 ### `ssh_trust`
 
 `{}` unless `--scan-ssh-trust` (#294). What decides who an SSH deployment trusts, from public files only. Private-key files are never opened. For `authorized_keys` and `known_hosts` only counts per key type are kept: no key material, comments, options, host names or user names. `Match` blocks in `sshd_config` are not evaluated. Works with `--host-mount` and `--root`.
@@ -776,6 +812,7 @@ A verdict (each `protocols.*` entry, and each service item):
 | `evidence` | object | `{capable, configured}`: lists of JSON paths into this report for the fields that decided each value. Empty for `not_present`. |
 | `basis` | string | Optional, SSH only, present when `configured` is known (#288): `sshd` when sshd's own effective configuration decided it, `crypto_policy` when the policy's server default did. A policy default can't see a local `KexAlgorithms` line, drop-in or `Match` override, which is where capability and deployment diverge. |
 | `verified` | bool | Optional, with `basis`: `false` for `crypto_policy` (an assumption, even when `state` is `deployed`), `true` for `sshd`. |
+| `observed` | object | Optional, on `clients.items[]` only, when `--probe-clients` saw the client: `{verdict, client, source}`; the observation then decides `capable` and `configured` (#292). |
 | `pqc_required` | bool | Optional, SSH only, on a `deployed` verdict when sshd's effective list is known (#296): `true` is the enforced end state (no classical key exchange method is accepted, older clients are refused); `false` means a classical method is still accepted, so the host is not downgrade-proof. |
 | `note` | string | Optional. SSH: PQC is offered but a classical method is preferred first, that sshd's configuration was not readable, or that the state is assumed from the crypto policy. IPsec: connections the installed stack can't load (`ipsec_pqc.configured.capability_mismatch`), or that the software is installed but no connection is configured and its service is not enabled (the state is then `not_present`: an unused stack is not a migration gap, #289). |
 

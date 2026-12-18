@@ -18,6 +18,7 @@ from typing import Any
 
 from . import _platform as _platform
 from . import aggregate as _aggregate
+from . import probe_clients as _probe_clients
 from . import observations as _observations
 from . import algorithms as _algorithms
 from . import bench as _bench
@@ -274,6 +275,11 @@ def collect_report(args: argparse.Namespace) -> _report.Report:
         signing_keys_info = _platform.guarded_scan(
             "signing keys", _signing.scan_signing_keys, os_release
         )
+    client_offers_info: dict[str, Any] = {}
+    if getattr(args, "probe_clients", False):
+        client_offers_info = _probe_clients.probe_clients(
+            args.probe_client, args.probe_clients_timeout
+        )
     ssh_trust_info: dict[str, Any] = {}
     if getattr(args, "scan_ssh_trust", False):
         ssh_trust_info = _platform.guarded_scan(
@@ -398,6 +404,7 @@ def collect_report(args: argparse.Namespace) -> _report.Report:
         service_crypto_linkage=services_info,
         service_tls_config=service_tls_info,
         process_crypto_linkage=processes_info,
+        client_tls_offers=client_offers_info,
         host_fs_detections_unavailable=host_fs_detections_unavailable,
         packages=packages_info,
         signing_keys=signing_keys_info,

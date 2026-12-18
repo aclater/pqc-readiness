@@ -78,7 +78,7 @@ is_py_39_plus() {
 # (OpenWrt's python3-light) report 3.9+ but lack some of them, and the
 # zipapp would die with ModuleNotFoundError (#226).  Kept equal to the
 # package's module-level stdlib imports by tests/test_launcher.py.
-STDLIB_NEEDED="argparse base64 binascii collections contextlib dataclasses datetime errno fnmatch functools glob gzip hashlib io ipaddress json logging lzma os pathlib platform posixpath re select shutil socket stat statistics struct subprocess sys tempfile threading time typing urllib uuid xml"
+STDLIB_NEEDED="argparse base64 binascii collections contextlib dataclasses datetime errno fnmatch functools glob gzip hashlib io ipaddress json logging lzma os pathlib platform posixpath re select shlex shutil socket stat statistics struct subprocess sys tempfile threading time typing urllib uuid xml"
 
 # Prints the first module in STDLIB_NEEDED that $1 can't import and
 # returns 1; prints nothing and returns 0 when every module imports.

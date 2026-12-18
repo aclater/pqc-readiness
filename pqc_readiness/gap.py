@@ -39,6 +39,7 @@ from typing import Any, Mapping
 from .detect import config_read as _config_read
 from .detect import config_services as _config_services
 from .detect import runtime_services as _svc
+from . import probe_clients as _probe_clients
 
 STATES: tuple[str, ...] = (
     "deployed",
@@ -541,6 +542,26 @@ def _services(
     }
 
 
+_PQC_FIRST = ("hybrid_first", "pure_pqc_first")
+_PQC_OFFERED = ("hybrid_offered", "pure_pqc_offered")
+
+
+def _observed_offer(
+    report: Mapping[str, Any], grp: Mapping[str, Any]
+) -> tuple[int, Mapping[str, Any]] | None:
+    """The `--probe-clients` result (#292) for the program a process group
+    runs: what its ClientHello was seen to offer on loopback."""
+    offers = report.get("client_tls_offers") or {}
+    for i, c in enumerate(offers.get("clients") or []):
+        if not c.get("hello_received"):
+            continue
+        if _probe_clients.client_matches_exe(
+            str(c.get("client")), grp.get("exe"), grp.get("process")
+        ):
+            return i, c
+    return None
+
+
 def _clients(
     report: Mapping[str, Any], protocols: Mapping[str, dict[str, Any]]
 ) -> dict[str, Any]:
@@ -585,7 +606,26 @@ def _clients(
                 capable = None
             cap_from = [f"{path}.crypto_libraries"]
             configured, conf_from = tls_configured(report)
+        observed = _observed_offer(report, grp)
+        if observed is not None:
+            # What the client was seen to send settles the question: a PQC
+            # group in the ClientHello means it can and does offer one.
+            idx, offer = observed
+            opath = f"client_tls_offers.clients[{idx}]"
+            if offer.get("verdict") in _PQC_FIRST + _PQC_OFFERED:
+                capable, configured = True, True
+            elif offer.get("verdict") == "classical_only":
+                configured = False
+            cap_from = cap_from + [opath]
+            conf_from = [opath]
+            own_default = True
         v = _verdict(capable, configured, cap_from, conf_from)
+        if observed is not None:
+            v["observed"] = {
+                "verdict": observed[1].get("verdict"),
+                "client": observed[1].get("client"),
+                "source": f"client_tls_offers.clients[{observed[0]}]",
+            }
         items.append(
             {
                 "exe": grp.get("exe"),
